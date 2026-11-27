@@ -12,6 +12,7 @@ from analysis.shared.classification_cache import load_classification_records
 from analysis.shared.classification_summary import apply_summary
 from analysis.shared.cache_utils import family_results_cache_path, family_scope_reuse_report, load_family_results_cache, load_reusable_family_scope_rows
 from analysis.shared.analysis_families.correlation import correlation_analysis_for_batch, validate_correlation_settings
+from analysis.shared.analysis_families.day_normalized_activity import plot_summary as plot_day_normalized_activity, run_family as run_day_normalized_activity_family
 from analysis.shared.analysis_families.core import make_global_roi_id
 from analysis.shared.statistics import apply_bh_fdr_rows
 from analysis.shared.plots.dendrite_plot_support import (
@@ -118,8 +119,42 @@ def _state_metric_values_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[st
     return values
 
 
+def dendrite_day_activity_rows(cache: Mapping[str, Any], states: Sequence[str]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    experiments = cache.get("experiments", {})
+    for animal_id, animal_entry in (cache.get("animals", {}) or {}).items():
+        for dendrite_id, dendrite_record in (animal_entry.get("dendrites", {}) or {}).items():
+            for exp_id, d_obs in (dendrite_record.get("observations", {}) or {}).items():
+                exp_id = str(d_obs.get("exp_id") or exp_id)
+                exp_meta = experiments.get(exp_id, {})
+                masks = exp_meta.get("state_masks", {}) or {}
+                _append_dendrite_activity_rows(rows, d_obs.get("trace"), masks, states, exp_id, exp_meta, "dendrite_mean", "dendrite", dendrite_id, animal_id, d_obs)
+                for spine_id in d_obs.get("spine_ids", []):
+                    s_obs = (dendrite_record.get("spines", {}).get(spine_id, {}).get("observations", {}) or {}).get(exp_id)
+                    if s_obs is not None:
+                        _append_dendrite_activity_rows(rows, s_obs.get("spine_specific"), masks, states, exp_id, exp_meta, "spine_specific_mean", "spine", spine_id, animal_id, s_obs)
+    return rows
+
+
+def _append_dendrite_activity_rows(rows, signal, masks, states, exp_id, exp_meta, metric, compartment, roi_id, animal_id, obs):
+    trace = np.asarray(signal, dtype=float).reshape(-1) if signal is not None else np.array([], dtype=float)
+    finite = trace[np.isfinite(trace)]
+    if not finite.size:
+        return
+    full_day_mean = float(np.mean(finite))
+    unit_id = make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment=compartment, roi_id=roi_id, plane=obs.get("plane"))
+    for state in states:
+        mask = np.asarray(masks.get(state), dtype=bool).reshape(-1) if masks.get(state) is not None else np.zeros(trace.shape, dtype=bool)
+        usable = min(trace.size, mask.size)
+        values = trace[:usable][mask[:usable]]
+        values = values[np.isfinite(values)]
+        if values.size:
+            rows.append({"day_id": exp_id, "expid": exp_id, "mode": exp_meta.get("mode", ""), "compartment": compartment, "metric": metric, "unit_id": unit_id, "roi_id": roi_id, "state": state, "mean": float(np.mean(values)), "n": int(values.size), "full_day_mean": full_day_mean})
+
+
 ANALYSIS_FAMILIES: List[str] = [
     "state",
+    "day_normalized_activity",
     "basal_apical",
     "direct_trial_type_comparison",
     "correlation",
@@ -161,6 +196,7 @@ def _base_results(cache: Dict[str, Any]) -> Dict[str, Any]:
         "preferred_state_concordance": {},
         "state_transitions": {"event_rows": [], "summary_rows": [], "figure_paths": [], "alerts": []},
         "activity_probability": {},
+        "day_normalized_activity": {},
 
     }
 
@@ -913,6 +949,17 @@ def run_cached_analysis(
         if cache_path is not None and analysis_results_meta is not None:
             with step_scope("save family cache: state"):
                 save_family_results_cache(cache_path, "state", results, base_meta=analysis_results_meta)
+
+    if "day_normalized_activity" in selected_families and not _reuse_family_cache(results, "day_normalized_activity", cache_path, analysis_results_meta):
+        with step_scope("day-normalized activity family"):
+            day_rows = dendrite_day_activity_rows(cache, state_comparison_states)
+            day_result = run_day_normalized_activity_family(day_rows, shuffle_n=shuffle_n)
+            results["day_normalized_activity"] = day_result
+            if output_dir is not None and generate_family_figures:
+                plot_day_normalized_activity(day_result, Path(output_dir) / "figures")
+        if cache_path is not None and analysis_results_meta is not None:
+            save_family_results_cache(cache_path, "day_normalized_activity", results, base_meta=analysis_results_meta)
+
     if "activity_probability" in selected_families and not _reuse_family_cache(results, "activity_probability", cache_path, analysis_results_meta):
         with step_scope("activity probability family"):
             run_activity_probability_family(

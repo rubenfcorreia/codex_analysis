@@ -104,6 +104,7 @@ from analysis.shared.plots.poster_ready import (
 )
 from analysis.shared.analysis_families.coincidence import build_bidirectional_coincidence_metrics, prepare_event_info, run_family as run_coincidence_family
 from analysis.shared.analysis_families.activity_probability import run_family as run_activity_probability_family
+from analysis.shared.analysis_families.day_normalized_activity import plot_summary as plot_day_normalized_activity, run_family as run_day_normalized_activity_family
 from analysis.shared.plots.coincidence import build_coincidence_example_figure_path, plot_coincidence_event_example_figure
 from analysis.shared.plots.visual_response import plot_visual_response_boxplot_figure, render_visual_response_entity_figures
 from analysis.shared.plots.dff_heatmaps import records_from_soma_contexts, render_dff_heatmaps
@@ -1574,6 +1575,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     correlation_family_enabled = _analysis_family_enabled(config, "correlation")
     lag_family_enabled = _analysis_family_enabled(config, "lag")
     activity_probability_family_enabled = _analysis_family_enabled(config, "activity_probability")
+    day_normalized_activity_family_enabled = _analysis_family_enabled(config, "day_normalized_activity")
     if not correlation_family_enabled:
         correlation_types.clear()
     correlation_shuffle_seed = int(config.get("correlation_shuffle_seed", 12345))
@@ -1830,6 +1832,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
                 if isinstance(table_rows, dict):
                     experiment_rows = list(table_rows.get("experiment_rows", []))
                     activity_rows = list(table_rows.get("activity_rows", []))
+                    day_normalized_activity_result = dict(table_rows.get("day_normalized_activity", {}))
                     correlation_rows = list(table_rows.get("correlation_rows", []))
                     population_average_rows = list(table_rows.get("population_average_rows", []))
                     soma_pairwise_rows = list(table_rows.get("soma_pairwise_rows", []))
@@ -2394,6 +2397,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     activity_probability_rows = []
     activity_probability_summary_rows = []
     activity_probability_comparison_rows = []
+    day_normalized_activity_result = dict(locals().get("day_normalized_activity_result") or {})
     if activity_probability_family_enabled:
         for mode, mode_states in selected_states_by_mode.items():
             mode_rows = [row for row in activity_rows if str(row.get("mode") or "") == str(mode)]
@@ -2401,6 +2405,8 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             activity_probability_rows.extend(family_result.get("activity_probability_rows", []))
             activity_probability_summary_rows.extend(family_result.get("summary_rows", []))
             activity_probability_comparison_rows.extend(family_result.get("comparison_rows", []))
+    if day_normalized_activity_family_enabled:
+        day_normalized_activity_result = run_day_normalized_activity_family(activity_rows, shuffle_n=shuffle_n)
     coincidence_counts = dict(coincidence_family_results.get("counts", {}))
     if coincidence_family_cache is None:
         save_family_results_cache(
@@ -2685,6 +2691,14 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             path = transition_root / f"state_transition_{table_name}_{scope}_{window_mode}.csv"
             write_csv_rows(path, grouped, sorted({key for row in grouped for key in row.keys()}))
 
+    if day_normalized_activity_result.get("roi_rows"):
+        for name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
+            rows = day_normalized_activity_result.get(name, [])
+            if rows:
+                _stage("writing csv", f"day_normalized_activity_{name}")
+                write_csv_rows(result_root / "csv" / f"day_normalized_activity_{name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
+        if bool(config.get("generate_figures", True)):
+            plot_day_normalized_activity(day_normalized_activity_result, result_root / "figures")
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
         write_csv_rows(result_root / "csv" / "state_activity_by_day.csv", activity_summary_rows, list(activity_summary_rows[0].keys()))
@@ -3890,6 +3904,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             "state_transition_trace_segments": transition_results.get("trace_segments", []),
             "state_transition_summary_rows": transition_results.get("summary_rows", []),
             "activity_summary_rows": activity_summary_rows,
+            "day_normalized_activity": day_normalized_activity_result,
             "state_comparison_summary_rows": state_comparison_summary_rows,
             "sleep_state_comparison_summary_rows": sleep_state_comparison_summary_rows,
             "roi_split_results": roi_split_results,

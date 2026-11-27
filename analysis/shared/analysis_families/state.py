@@ -241,6 +241,8 @@ def activity_rows_for_context(
             for roi_index in range(matrix.shape[0]):
                 trace = np.asarray(matrix[roi_index], dtype=float)
                 summary = _summarize_roi_trace(trace, mask)
+                finite_trace = trace[np.isfinite(trace)]
+                full_day_mean = float(np.mean(finite_trace)) if finite_trace.size else float("nan")
                 events = _event_summary_for_trace(trace, time, mask)
                 activity_status = roi_activity_status(trace, time, compartment, active_roi_filter, method=event_detection_method)
                 if activity_status["active_filter_enabled"] and not activity_status["is_active"]:
@@ -276,6 +278,7 @@ def activity_rows_for_context(
                     "unit_id": unit_id,
                     "roi_key": unit_id,
                     **summary,
+                    "full_day_mean": full_day_mean,
                     "event_count": events["event_count"],
                     "event_active_frame_count": events["event_active_frame_count"],
                     "event_frequency_per_min": events["event_frequency_per_min"],

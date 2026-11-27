@@ -16398,6 +16398,14 @@ def write_analysis_outputs(
         state_csv = output_dir / "state_comparisons.csv"
         write_csv_rows(state_csv, state_rows, fieldnames)
         written_artifacts.append(report_relative_path(state_csv, output_dir))
+    day_result = results.get("day_normalized_activity", {}) if isinstance(results.get("day_normalized_activity", {}), dict) else {}
+    for table_name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
+        rows = list(day_result.get(table_name, []))
+        if rows:
+            path = output_dir / f"day_normalized_activity_{table_name}.csv"
+            write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
+            written_artifacts.append(report_relative_path(path, output_dir))
+
     transition_result = results.get("state_transitions", {}) if isinstance(results.get("state_transitions", {}), dict) else {}
     transition_event_rows = list(transition_result.get("event_rows", []))
     transition_summary_rows = list(transition_result.get("summary_rows", []))
