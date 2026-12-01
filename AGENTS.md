@@ -112,8 +112,13 @@ For documentation-only changes, at minimum run `git diff --check` and verify
 that changed relative links and referenced paths resolve. Do not claim that a
 full pipeline or full test suite was run unless it actually was.
 
-## Data and output safety
+## Analysis execution order
 
+- Keep required prerequisite calculations early, but schedule expensive independent analyses and large figure galleries late in the run.
+- Use recorded family and figure-generation timings to order expensive work; do not infer runtime solely from family names.
+- Separate prerequisite data preparation from optional gallery or plotting work so interruptions leave reusable analysis caches.
+
+## Data and output safety
 - Treat raw experiment data and existing result trees as user data.
 - Do not delete, reset, or overwrite broad directories to solve a problem.
 - Do not use destructive Git commands such as `git reset --hard` or

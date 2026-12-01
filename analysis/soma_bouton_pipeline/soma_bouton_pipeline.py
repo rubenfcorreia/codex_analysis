@@ -2066,56 +2066,6 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             f"{mode}: experiments={len(expids_by_mode.get(mode, []))}, activity_rows={len(activity_rows)}, correlation_rows={len(correlation_rows)}, soma_pairwise_rows={len(soma_pairwise_rows)}, bouton_pairwise_rows={len(bouton_pairwise_rows)}, coincidence_rows={len(coincidence_rows)}, lag_rows={len(lag_rows)}, visual_response_rows={len(visual_response_rows)}",
         )
 
-    if pairwise_family_rows is None and correlation_family_enabled:
-        step_message(f"ANALYSIS FAMILY correlation: {','.join(sorted(correlation_types)) or 'none'}")
-        pairwise_scope_signatures = _family_scope_signatures(activity_rows)
-        pairwise_family_meta["scope_signatures"] = pairwise_scope_signatures
-        reusable_pairwise: Dict[str, List[Dict[str, Any]]] = {}
-        for table_name in ("correlation_rows", "population_average_rows", "soma_pairwise_rows", "bouton_pairwise_rows"):
-            scoped = load_reusable_family_scope_rows(
-                analysis_results_cache_file,
-                "pairwise_correlation",
-                pairwise_scope_signatures,
-                table_name=table_name,
-                rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
-                expected_family_meta=pairwise_family_meta,
-            )
-            reusable_pairwise[table_name] = [row for rows in scoped.values() for row in rows]
-        reusable_scopes = set()
-        for table_name in reusable_pairwise:
-            reusable_scopes.update(
-                f"{row.get('expid') or row.get('exp_id')}|{row.get('day_id') or row.get('date') or row.get('expid') or row.get('exp_id')}"
-                for row in reusable_pairwise[table_name]
-                if row.get("expid") is not None or row.get("exp_id") is not None
-            )
-        correlation_rows.extend(reusable_pairwise["correlation_rows"])
-        population_average_rows.extend(reusable_pairwise["population_average_rows"])
-        soma_pairwise_rows.extend(reusable_pairwise["soma_pairwise_rows"])
-        bouton_pairwise_rows.extend(reusable_pairwise["bouton_pairwise_rows"])
-        changed_pairwise_scopes = set(pairwise_scope_signatures).difference(reusable_scopes)
-        scope_reuse_summary["pairwise_correlation"] = family_scope_reuse_report("pairwise_correlation", pairwise_scope_signatures, reusable_scopes)
-        for ctx in transition_contexts:
-            scope = f"{ctx.expid}|{getattr(ctx, 'day_id', None) or getattr(ctx, 'date', None) or ctx.expid}"
-            if pairwise_scope_signatures and scope not in changed_pairwise_scopes:
-                continue
-            row_states = list(union_states_by_mode.get(ctx.mode, selected_states_by_mode.get(ctx.mode, []))) if union_cache_enabled else list(selected_states_by_mode.get(ctx.mode, []))
-            state_masks = state_masks_for_context(ctx, row_states)
-            mode, expid = ctx.mode, ctx.expid
-            if "population_average" in correlation_types:
-                with step_scope("population-average correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "population_average"}):
-                    population_average_rows.extend(population_average_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
-            if "soma_bouton" in correlation_types:
-                with step_scope("soma-bouton correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "soma_bouton"}):
-                    correlation_rows.extend(bouton_soma_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
-            if "soma_pairwise" in correlation_types:
-                with step_scope("soma-soma correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "soma_pairwise"}):
-                    soma_pairwise_rows.extend(soma_pairwise_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
-            if "bouton_pairwise" in correlation_types:
-                with step_scope("bouton-bouton correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "bouton_pairwise"}):
-                    bouton_pairwise_rows.extend(bouton_pairwise_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
-    else:
-        step_message("ANALYSIS FAMILY correlation: skipped or cached")
-
     if not lag_family_enabled:
         step_message("ANALYSIS FAMILY lag: skipped")
     else:
@@ -2389,10 +2339,6 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
         grouped_rows=sleep_state_groups,
         shuffle_cache=shared_shuffle_cache,
     )
-    correlation_summary = correlation_summary_rows(correlation_rows)
-    population_average_summary = correlation_summary_rows(population_average_rows)
-    soma_pairwise_summary = pairwise_correlation_summary_rows(soma_pairwise_rows)
-    bouton_pairwise_summary = pairwise_correlation_summary_rows(bouton_pairwise_rows)
     lag_summary = lag_summary_rows(lag_rows)
     activity_probability_rows = []
     activity_probability_summary_rows = []
@@ -2407,6 +2353,66 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             activity_probability_comparison_rows.extend(family_result.get("comparison_rows", []))
     if day_normalized_activity_family_enabled:
         day_normalized_activity_result = run_day_normalized_activity_family(activity_rows, shuffle_n=shuffle_n)
+    if pairwise_family_rows is None and correlation_family_enabled:
+        step_message(f"ANALYSIS FAMILY correlation: {','.join(sorted(correlation_types)) or 'none'}")
+        pairwise_scope_signatures = _family_scope_signatures(activity_rows)
+        pairwise_family_meta["scope_signatures"] = pairwise_scope_signatures
+        reusable_pairwise: Dict[str, List[Dict[str, Any]]] = {}
+        for table_name in ("correlation_rows", "population_average_rows", "soma_pairwise_rows", "bouton_pairwise_rows"):
+            scoped = load_reusable_family_scope_rows(
+                analysis_results_cache_file,
+                "pairwise_correlation",
+                pairwise_scope_signatures,
+                table_name=table_name,
+                rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
+                expected_family_meta=pairwise_family_meta,
+            )
+            reusable_pairwise[table_name] = [row for rows in scoped.values() for row in rows]
+        reusable_scopes = set()
+        for table_name in reusable_pairwise:
+            reusable_scopes.update(
+                f"{row.get('expid') or row.get('exp_id')}|{row.get('day_id') or row.get('date') or row.get('expid') or row.get('exp_id')}"
+                for row in reusable_pairwise[table_name]
+                if row.get("expid") is not None or row.get("exp_id") is not None
+            )
+        correlation_rows.extend(reusable_pairwise["correlation_rows"])
+        population_average_rows.extend(reusable_pairwise["population_average_rows"])
+        soma_pairwise_rows.extend(reusable_pairwise["soma_pairwise_rows"])
+        bouton_pairwise_rows.extend(reusable_pairwise["bouton_pairwise_rows"])
+        changed_pairwise_scopes = set(pairwise_scope_signatures).difference(reusable_scopes)
+        scope_reuse_summary["pairwise_correlation"] = family_scope_reuse_report("pairwise_correlation", pairwise_scope_signatures, reusable_scopes)
+        correlation_contexts = []
+        for candidate in transition_contexts:
+            candidate_scope = f"{candidate.expid}|{getattr(candidate, 'day_id', None) or getattr(candidate, 'date', None) or candidate.expid}"
+            if not pairwise_scope_signatures or candidate_scope in changed_pairwise_scopes:
+                correlation_contexts.append(candidate)
+        correlation_total = len(correlation_contexts)
+        step_message(f"CORRELATION PROGRESS 0/{correlation_total} experiment-days complete; remaining={correlation_total}")
+        for correlation_index, ctx in enumerate(correlation_contexts, start=1):
+            scope = f"{ctx.expid}|{getattr(ctx, 'day_id', None) or getattr(ctx, 'date', None) or ctx.expid}"
+            row_states = list(union_states_by_mode.get(ctx.mode, selected_states_by_mode.get(ctx.mode, []))) if union_cache_enabled else list(selected_states_by_mode.get(ctx.mode, []))
+            state_masks = state_masks_for_context(ctx, row_states)
+            mode, expid = ctx.mode, ctx.expid
+            if "population_average" in correlation_types:
+                with step_scope("population-average correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "population_average"}):
+                    population_average_rows.extend(population_average_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
+            if "soma_bouton" in correlation_types:
+                with step_scope("soma-bouton correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "soma_bouton"}):
+                    correlation_rows.extend(bouton_soma_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
+            if "soma_pairwise" in correlation_types:
+                with step_scope("soma-soma correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "soma_pairwise"}):
+                    soma_pairwise_rows.extend(soma_pairwise_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
+            if "bouton_pairwise" in correlation_types:
+                with step_scope("bouton-bouton correlations", task="correlation", metadata={"mode": mode, "expid": expid, "family": "bouton_pairwise"}):
+                    bouton_pairwise_rows.extend(bouton_pairwise_correlation_rows(ctx, row_states, state_masks=state_masks, correlation_shuffle_n=pairwise_correlation_shuffle_n, correlation_method=correlation_method, correlation_inference=pairwise_correlation_inference, correlation_batch_size=pairwise_correlation_batch_size, correlation_shift_block_size=pairwise_correlation_shift_block_size, correlation_shuffle_seed=correlation_shuffle_seed, correlation_min_shift_frames=correlation_min_shift_frames, shared_shuffle_cache=shared_shuffle_cache))
+            step_message(f"CORRELATION PROGRESS {correlation_index}/{correlation_total} experiment-days complete; remaining={correlation_total - correlation_index}; latest={mode} | {expid}")
+    else:
+        step_message("ANALYSIS FAMILY correlation: skipped or cached")
+
+    correlation_summary = correlation_summary_rows(correlation_rows)
+    population_average_summary = correlation_summary_rows(population_average_rows)
+    soma_pairwise_summary = pairwise_correlation_summary_rows(soma_pairwise_rows)
+    bouton_pairwise_summary = pairwise_correlation_summary_rows(bouton_pairwise_rows)
     coincidence_counts = dict(coincidence_family_results.get("counts", {}))
     if coincidence_family_cache is None:
         save_family_results_cache(

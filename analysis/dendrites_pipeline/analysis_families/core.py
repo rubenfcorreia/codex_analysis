@@ -887,7 +887,7 @@ def run_cached_analysis(
     if _needs_visual_response_cohorts(selected_families) and not _reuse_family_cache(results, "visual_response", cache_path, analysis_results_meta):
         # Prepare visual-response cohorts before family dispatch so downstream analyses can reuse
         # all/responsive/nonresponsive splits.
-        with step_scope("visual response cohorts"):
+        with step_scope("visual-response preparation"):
             results.update(
                 prepare_visual_response_cohorts(
                     cache,
