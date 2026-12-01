@@ -9247,7 +9247,8 @@ def detect_events(
         baseline = float(np.nanmedian(trace[finite])) if finite.any() else 0.0
         trace_std = float(np.nanstd(trace[finite])) if finite.any() else 0.0
         amplitude_threshold = baseline + 3.0 * (trace_std if trace_std > 0 else 1.0)
-        derivative = np.abs(np.gradient(np.nan_to_num(trace, nan=baseline))) if trace.size else np.asarray([], dtype=float)
+        finite_trace = np.nan_to_num(trace, nan=baseline)
+        derivative = np.abs(np.gradient(finite_trace)) if trace.size >= 2 else np.zeros(trace.size, dtype=float)
         derivative_threshold = float(np.nanmedian(derivative) + 3.0 * (np.nanstd(derivative) or 1.0)) if derivative.size else float("nan")
         window = get_active_combined_event_window_frames()
         amplitude_active = finite & (trace > amplitude_threshold)

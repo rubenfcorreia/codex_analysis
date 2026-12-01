@@ -221,6 +221,16 @@ def test_derivative_event_detection_flags_rising_edges_and_ignores_flat_trace() 
     assert np.isfinite(flat_info["threshold"])
 
 
+def test_combined_event_detection_handles_short_traces() -> None:
+    for trace in (np.asarray([], dtype=float), np.asarray([1.0], dtype=float)):
+        event_info = pipeline.detect_events(trace, method="combined")
+
+        assert event_info["event_count"] == 0
+        assert event_info["event_runs"] == []
+        assert event_info["active"] is False
+
+
+
 
 def test_event_detection_gallery_writes_per_roi_outputs_and_skips_invalid(tmp_path: Path) -> None:
     cache = _build_cache()
