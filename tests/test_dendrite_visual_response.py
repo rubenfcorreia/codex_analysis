@@ -344,3 +344,19 @@ def test_sleep_experiment_skips_visual_response_cut_loading(tmp_path: Path, caps
 
     assert result is None
     assert "[ALERT]" not in capsys.readouterr().err
+
+
+
+def test_visual_response_plot_metadata_uses_each_raw_trial_once() -> None:
+    blank = r"D:\bonsai_resources\all_movie_clips_bv_sets\007\00000"
+    movie = r"D:\bonsai_resources\all_movie_clips_bv_sets\007\00277"
+    rows = [
+        {"F1_type": "movie", "F1_name": blank, "duration": "3"},
+        {"F1_type": "movie", "F1_name": movie, "duration": "3"},
+        {"F1_type": "movie", "F1_name": blank, "duration": "3"},
+        {"F1_type": "movie", "F1_name": movie, "duration": "3"},
+    ]
+    metadata = pipeline._visual_response_trial_meta_from_raw_rows(rows, 4)
+    assert [item["trial_index"] for item in metadata] == [0, 1, 2, 3]
+    assert [item["state_label"] for item in metadata] == ["blank", "movies", "blank", "movies"]
+    assert {item["metadata_source"] for item in metadata} == {"raw_trial_table"}

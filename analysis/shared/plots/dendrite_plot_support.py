@@ -1196,6 +1196,18 @@ def _load_visual_response_cut_data(
         return None
     resolved_exp_id = _resolve_visual_response_source_exp_id(source_cache, exp_id, observation)
     exp_meta = source_cache.get("experiments", {}).get(resolved_exp_id, {})
+    source_config = source_cache.get("config", {})
+    sleep_expids = {
+        str(value)
+        for value in (source_config.get("sleep_expids", []) if isinstance(source_config, dict) else [])
+    }
+    experiment_mode = str(
+        exp_meta.get("experiment_mode", exp_meta.get("mode", ""))
+        if isinstance(exp_meta, dict) else ""
+    ).strip().lower()
+    if str(exp_id) in sleep_expids or str(resolved_exp_id) in sleep_expids or experiment_mode == "sleep":
+        cut_cache[exp_id] = None
+        return None
     source_paths = exp_meta.get("source_paths", {}) if isinstance(exp_meta, dict) else {}
     exp_root = Path(str(source_paths.get("exp_root") or ""))
     cut_dir = Path(str(source_paths.get("cut") or (exp_root / "cut" if exp_root else "")))

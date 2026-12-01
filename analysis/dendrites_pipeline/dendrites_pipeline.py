@@ -1256,7 +1256,11 @@ def _load_visual_response_cut_data(
         str(value)
         for value in (source_config.get("sleep_expids", []) if isinstance(source_config, dict) else [])
     }
-    if str(exp_id) in sleep_expids or str(exp_meta.get("mode", "")).strip().lower() == "sleep":
+    experiment_mode = str(
+        exp_meta.get("experiment_mode", exp_meta.get("mode", ""))
+        if isinstance(exp_meta, dict) else ""
+    ).strip().lower()
+    if str(exp_id) in sleep_expids or str(resolved_exp_id) in sleep_expids or experiment_mode == "sleep":
         cut_cache[exp_id] = None
         return None
     source_paths = exp_meta.get("source_paths", {}) if isinstance(exp_meta, dict) else {}
@@ -1301,7 +1305,11 @@ def _load_visual_response_cut_data(
     if wheel_speed is None:
         cut_cache[exp_id] = None
         return None
-    trial_meta = [dict(meta) for meta in exp_meta.get("trial_meta", []) if isinstance(meta, dict)]
+    raw_trial_rows = exp_meta.get("trial_rows", []) if isinstance(exp_meta, dict) else []
+    trial_meta = _visual_response_trial_meta_from_raw_rows(raw_trial_rows, int(np.asarray(cut_neural).shape[1]))
+    if not trial_meta:
+        # Backward-compatible fallback for caches without retained raw rows.
+        trial_meta = [dict(meta) for meta in exp_meta.get("trial_meta", []) if isinstance(meta, dict)]
     visual_trial_labels, blank_trial_labels = _visual_response_trial_labels_from_meta(trial_meta)
     payload = {
         "cut_time": np.asarray(cut_time, dtype=float),
@@ -1411,6 +1419,34 @@ def _deduplicate_parent_trial_segments(trial_meta: Sequence[Mapping[str, Any]]) 
             row["duration"] = parent_end - parent_start
         selected.append(row)
     return passthrough + selected
+
+
+def _visual_response_trial_meta_from_raw_rows(
+    trial_rows: Sequence[Mapping[str, Any]],
+    n_cut_trials: int,
+) -> List[Dict[str, Any]]:
+    """Build one visual-response record per raw trial."""
+    clean_rows = [row for row in trial_rows if isinstance(row, Mapping)]
+    columns = list(clean_rows[0].keys()) if clean_rows else []
+    metadata: List[Dict[str, Any]] = []
+    for trial_index in range(min(int(n_cut_trials), len(clean_rows))):
+        row = clean_rows[trial_index]
+        blocks = movie_feature_blocks(row, columns)
+        if len(blocks) != 1:
+            continue
+        block = blocks[0]
+        category = classify_movie_name(block.get("name"))
+        metadata.append({
+            "trial_index": trial_index,
+            "state_label": category,
+            "category": category,
+            "movie_trial_type": category,
+            "video_id": str(block.get("name")),
+            "duration": as_float(row.get("duration")),
+            "trial_row": dict(row),
+            "metadata_source": "raw_trial_table",
+        })
+    return metadata
 
 
 def _collect_visual_response_trial_rows(
