@@ -337,6 +337,7 @@ def run_state_family(
     reused_metric_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     reused_dendrite_metric_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     metric_scope_ids: Optional[Sequence[str]] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     experiments = cache.get("experiments", {})
     state_metric_names = list(STATE_METRIC_NAMES)
@@ -948,6 +949,7 @@ def run_cached_analysis(
             reused_metric_rows=reused_metric_rows,
             reused_dendrite_metric_rows=reused_dendrite_metric_rows,
             metric_scope_ids=metric_scope_ids,
+            generate_family_figures=generate_family_figures,
         )
         results.setdefault("cache_summary", {})["state_global_aggregation"] = {
             "status": "recomputed",
