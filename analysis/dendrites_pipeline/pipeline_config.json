@@ -86,7 +86,6 @@
     "seed": 12345
   },
   "analysis": {
-    "families": [],
     "families_file": "analysis_families.json"
   },
   "cache": {
