@@ -328,3 +328,19 @@ def test_state_summary_outputs_use_family_and_cohort_subfolders(tmp_path: Path) 
     assert Path(responsive_path).parent == output_dir / "dendrites" / "selected_states" / "responsive"
     assert (output_dir / "dendrites" / "selected_states" / "responsive" / "state_summary_boxplots_basal_responsive_dendrite_mean.svg").exists()
     assert (output_dir / "spines" / "selected_states" / "responsive" / "state_summary_boxplots_basal_responsive_spine_specific_mean.svg").exists()
+
+def test_sleep_experiment_skips_visual_response_cut_loading(tmp_path: Path, capsys) -> None:
+    source_cache = {
+        "config": {"channel": 0, "sleep_expids": ["sleep_1"]},
+        "experiments": {
+            "sleep_1": {
+                "mode": "sleep",
+                "source_paths": {"exp_root": str(tmp_path), "cut": str(tmp_path / "cut")},
+            }
+        },
+    }
+
+    result = pipeline._load_visual_response_cut_data(source_cache, "sleep_1", {})
+
+    assert result is None
+    assert "[ALERT]" not in capsys.readouterr().err

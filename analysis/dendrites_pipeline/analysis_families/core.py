@@ -155,6 +155,7 @@ def _append_dendrite_activity_rows(rows, signal, masks, states, exp_id, exp_meta
 ANALYSIS_FAMILIES: List[str] = [
     "state",
     "day_normalized_activity",
+    "activity_probability",
     "basal_apical",
     "direct_trial_type_comparison",
     "correlation",

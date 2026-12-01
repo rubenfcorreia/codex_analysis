@@ -1251,6 +1251,14 @@ def _load_visual_response_cut_data(
         return None
     resolved_exp_id = _resolve_visual_response_source_exp_id(source_cache, exp_id, observation)
     exp_meta = source_cache.get("experiments", {}).get(resolved_exp_id, {})
+    source_config = source_cache.get("config", {})
+    sleep_expids = {
+        str(value)
+        for value in (source_config.get("sleep_expids", []) if isinstance(source_config, dict) else [])
+    }
+    if str(exp_id) in sleep_expids or str(exp_meta.get("mode", "")).strip().lower() == "sleep":
+        cut_cache[exp_id] = None
+        return None
     source_paths = exp_meta.get("source_paths", {}) if isinstance(exp_meta, dict) else {}
     exp_root = Path(str(source_paths.get("exp_root") or ""))
     cut_dir = Path(str(source_paths.get("cut") or (exp_root / "cut" if exp_root else "")))
@@ -8955,7 +8963,8 @@ def detect_events(
         finite = np.isfinite(trace)
         baseline = float(np.nanmedian(trace[finite])) if finite.any() else 0.0
         amplitude_threshold = baseline + 3.0 * (float(np.nanstd(trace[finite])) if finite.any() and float(np.nanstd(trace[finite])) > 0 else 1.0)
-        derivative = np.abs(np.gradient(np.nan_to_num(trace, nan=baseline))) if trace.size else np.asarray([], dtype=float)
+        finite_trace = np.nan_to_num(trace, nan=baseline)
+        derivative = np.abs(np.gradient(finite_trace)) if trace.size >= 2 else np.zeros(trace.size, dtype=float)
         derivative_threshold = float(np.nanmedian(derivative) + 3.0 * (np.nanstd(derivative) or 1.0)) if derivative.size else float("nan")
         window = get_active_combined_event_window_frames()
         amplitude_active = finite & (trace > amplitude_threshold)

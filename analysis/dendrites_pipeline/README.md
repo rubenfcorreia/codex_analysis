@@ -46,6 +46,7 @@ See also: [../../README.md](../../README.md), [../../docs/dendrites_pipeline/REA
 - The spine-specific signal is the residual after subtracting the fitted dendritic component from the spine trace, then restricting to the cut stimulus-period data.
 - Visual-response metrics use the stimulus-period cut activity from `cut_intertrials/` when available, with `cut_with_intertrials/` as a fallback.
 - If both `cut_intertrials/` and `cut_with_intertrials/` are missing, the pipeline prints an alert instead of silently mixing in a different cut bundle.
+- Visual-response metrics are computed only for movie experiments; sleep experiments are excluded and do not require an inter-trial cut bundle.
 
 ## Progression and State-Transition Outputs
 

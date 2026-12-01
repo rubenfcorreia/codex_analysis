@@ -118,6 +118,12 @@ def test_analysis_family_dispatch_preserves_scope() -> None:
     assert result.metadata["contract_version"]
 
 
+def test_dendrites_accept_activity_probability_family() -> None:
+    from analysis.dendrites_pipeline.analysis_families.core import normalize_analysis_families
+
+    assert normalize_analysis_families(["activity_probability"]) == ["activity_probability"]
+
+
 def test_movie_name_categories_and_suffixes() -> None:
     assert classify_movie_name(r"D:\bonsai_resources\all_movie_clips_bv_sets\007\00000") == "blank"
     assert classify_movie_name(r"D:\bonsai_resources\all_movie_clips_bv_sets\007\01007") == "grating"
