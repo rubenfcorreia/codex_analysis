@@ -51,3 +51,63 @@ def apply_cached_visual_classification(rows: Sequence[Mapping[str, Any]], record
             updated["classification_source"] = "classification_cache"
         output.append(updated)
     return output
+
+
+
+def load_cached_visual_response_rows(records: Sequence[Mapping[str, Any]], kinds: Sequence[str] = ("soma", "bouton")) -> list[dict[str, Any]]:
+    """Load deduplicated full visual-response rows carried by staged records."""
+    allowed = {str(kind).strip().lower() for kind in kinds}
+    rows: dict[str, dict[str, Any]] = {}
+    for record in records:
+        payload = record.get("visual_response")
+        if not isinstance(payload, Mapping):
+            continue
+        entity_kind = str(payload.get("compartment") or payload.get("classifier_type") or "").strip().lower()
+        if entity_kind not in allowed:
+            continue
+        identifier = payload.get("global_soma_id") or payload.get("global_bouton_id") or payload.get("unit_id") or payload.get("roi_key")
+        if identifier in (None, ""):
+            continue
+        row = dict(payload)
+        visual_class = str(record.get("visual_class") or "").strip().lower()
+        if visual_class in {"visual", "non_visual"}:
+            row["responsive"] = visual_class == "visual"
+            row["cohort"] = "responsive" if row["responsive"] else "nonresponsive"
+        rows.setdefault(str(identifier), row)
+    return list(rows.values())
+
+
+def load_cached_visual_response_summary(records: Sequence[Mapping[str, Any]], kind: str) -> dict[str, Any] | None:
+    """Recover a visual-response summary from staged records without recomputing it."""
+    expected_type = str(kind).strip().lower()
+    rows_by_id: dict[str, dict[str, Any]] = {}
+    for record in records:
+        payload = record.get("visual_response")
+        if not isinstance(payload, Mapping):
+            continue
+        classifier_type = str(payload.get("classifier_type") or expected_type).strip().lower()
+        if classifier_type != expected_type:
+            continue
+        identifier = payload.get("global_dendrite_id") if expected_type == "dendrite" else payload.get("global_spine_id")
+        if identifier in (None, ""):
+            continue
+        row = dict(payload)
+        visual_class = str(record.get("visual_class") or "").strip().lower()
+        if visual_class in {"visual", "non_visual"}:
+            row["responsive"] = visual_class == "visual"
+            row["cohort"] = "responsive" if row["responsive"] else "nonresponsive"
+            row["classification_source"] = "classification_cache"
+        rows_by_id.setdefault(str(identifier), row)
+    if not rows_by_id:
+        return None
+    rows = list(rows_by_id.values())
+    cohort_ids: dict[str, dict[str, list[str]]] = {}
+    counts: dict[str, dict[str, int]] = {}
+    for row in rows:
+        compartment = str(row.get("compartment") or "unknown")
+        cohort = str(row.get("cohort") or "nonresponsive")
+        identifier = row.get("global_dendrite_id") if expected_type == "dendrite" else row.get("global_spine_id")
+        cohort_ids.setdefault(compartment, {}).setdefault(cohort, []).append(str(identifier))
+        counts.setdefault(compartment, {}).setdefault(cohort, 0)
+        counts[compartment][cohort] += 1
+    return {"classifier_type": expected_type, "method": rows[0].get("method", "cached_classification"), "version": rows[0].get("version", "cached"), "response_metric": rows[0].get("response_metric"), "rows": rows, "cohort_ids": cohort_ids, "counts": counts, "classification_source": "classification_cache"}

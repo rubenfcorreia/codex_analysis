@@ -80,6 +80,7 @@ def _summarize_record(record: Mapping[str, Any], abs_tolerance: float = 0.0, rel
         "frequency_mean": sum(frequency_values) / len(frequency_values) if frequency_values else None,
         "visual_responsive": record.get("visual_responsive"),
         "visual_class": record.get("visual_class"),
+        "visual_response": dict(record.get("visual_response")) if isinstance(record.get("visual_response"), Mapping) else None,
         "source_signature": record.get("source_signature"),
         "source_expids": list(record.get("source_expids") or ([record.get("expid")] if record.get("expid") else [])),
         "observation_count": int(record.get("observation_count") or 1),

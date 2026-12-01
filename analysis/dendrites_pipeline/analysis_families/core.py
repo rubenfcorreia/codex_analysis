@@ -8,7 +8,7 @@ import numpy as np
 
 from analysis.shared.analysis_families.registry import analysis_families_to_text as _shared_analysis_families_to_text
 from analysis.shared.analysis_families.registry import normalize_analysis_families as _shared_normalize_analysis_families
-from analysis.shared.classification_cache import load_classification_records
+from analysis.shared.classification_cache import load_cached_visual_response_summary, load_classification_records
 from analysis.shared.classification_summary import apply_summary
 from analysis.shared.cache_utils import family_results_cache_path, family_scope_reuse_report, load_family_results_cache, load_reusable_family_scope_rows
 from analysis.shared.analysis_families.correlation import correlation_analysis_for_batch, validate_correlation_settings
@@ -233,20 +233,26 @@ def prepare_visual_response_cohorts(
     generate_visual_response_entity_figures: bool = True,
     generate_family_figures: bool = True,
 ) -> Dict[str, Any]:
-    dendrite_visual_response = classify_visual_responsive_dendrites(cache, source_cache=source_cache)
     classification_path = cache.get("config", {}).get("classification_cache_path") if isinstance(cache.get("config", {}), dict) else None
     staged_classification = load_classification_records(classification_path)
-    if staged_classification:
-        dendrite_visual_response = apply_summary(dendrite_visual_response, staged_classification)
+    dendrite_visual_response = load_cached_visual_response_summary(staged_classification, "dendrite")
+    if dendrite_visual_response is None:
+        dendrite_visual_response = classify_visual_responsive_dendrites(cache, source_cache=source_cache)
+        if staged_classification:
+            dendrite_visual_response = apply_summary(dendrite_visual_response, staged_classification)
+        step_message("visual response dendrites: legacy cache fallback; recomputed")
     step_message(f"visual response dendrites: {_visual_response_count_text(dendrite_visual_response)}")
     dendrite_visual_response_state_summaries = build_visual_response_dendrite_summary_results(
         cache,
         state_comparison_states,
         dendrite_visual_response,
     )
-    spine_visual_response = classify_visual_responsive_spines(cache, source_cache=source_cache)
-    if staged_classification:
-        spine_visual_response = apply_summary(spine_visual_response, staged_classification)
+    spine_visual_response = load_cached_visual_response_summary(staged_classification, "spine")
+    if spine_visual_response is None:
+        spine_visual_response = classify_visual_responsive_spines(cache, source_cache=source_cache)
+        if staged_classification:
+            spine_visual_response = apply_summary(spine_visual_response, staged_classification)
+        step_message("visual response spines: legacy cache fallback; recomputed")
     step_message(f"visual response spines: {_visual_response_count_text(spine_visual_response)}")
     spine_visual_response_state_summaries = build_visual_response_spine_state_summary_results(
         cache,

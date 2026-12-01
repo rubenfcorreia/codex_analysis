@@ -16,6 +16,9 @@ from analysis.shared.plots.dendrite_plot_support import classify_visual_responsi
 from analysis.cache_builders.schema import CACHE_SCHEMA_VERSION
 
 
+VISUAL_RESPONSE_CACHE_VERSION = "visual-response-rows-v1"
+
+
 def _dendrite_records(source: dict[str, Any], config: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     records = []
     config = config or {}
@@ -49,6 +52,7 @@ def _dendrite_records(source: dict[str, Any], config: Mapping[str, Any] | None =
                     "source_signature": source.get("experiments", {}).get(expid, {}).get("source_signature"),
                     "visual_responsive": visual_by_id.get(str(dendrite_id), {}).get("responsive"),
                     "visual_class": ("visual" if visual_by_id.get(str(dendrite_id), {}).get("responsive") is True else "non_visual" if visual_by_id.get(str(dendrite_id), {}).get("responsive") is False else None),
+                    "visual_response": visual_by_id.get(str(dendrite_id)),
                 })
             for spine_id, spine in dendrite.get("spines", {}).items():
                 for expid, observation in spine.get("observations", {}).items():
@@ -66,6 +70,7 @@ def _dendrite_records(source: dict[str, Any], config: Mapping[str, Any] | None =
                         "source_signature": source.get("experiments", {}).get(expid, {}).get("source_signature"),
                         "visual_responsive": visual_by_id.get(str(spine_id), {}).get("responsive"),
                         "visual_class": ("visual" if visual_by_id.get(str(spine_id), {}).get("responsive") is True else "non_visual" if visual_by_id.get(str(spine_id), {}).get("responsive") is False else None),
+                        "visual_response": visual_by_id.get(str(spine_id)),
                     })
     return records
 
@@ -125,6 +130,7 @@ def _soma_records(source: dict[str, Any], config: dict[str, Any], impl: Any, rep
                     "source_signature": row.get("source_signature"),
                     "visual_responsive": visual_by_index.get((compartment, index), {}).get("responsive"),
                     "visual_class": ("visual" if visual_by_index.get((compartment, index), {}).get("responsive") is True else "non_visual" if visual_by_index.get((compartment, index), {}).get("responsive") is False else None),
+                    "visual_response": visual_by_index.get((compartment, index)),
                 })
     return records
 
@@ -172,7 +178,7 @@ def build_processed_cache(config_path: Path, pipeline: str, source_cache_path: P
     set_active_combined_event_window_frames(config.get("combined_event_window_frames", 2))
     source = load_npz_cache(source_cache_path)
     source_signature = dependency_signature(source)
-    config_signature = dependency_signature(config.get("source", {}), config.get("processing", {}), config.get("visual_response_metric", "mean"), config.get("active_roi_filter", {}))
+    config_signature = dependency_signature(config.get("source", {}), config.get("processing", {}), config.get("visual_response_metric", "mean"), config.get("active_roi_filter", {}), VISUAL_RESPONSE_CACHE_VERSION)
     manifest_path = cache_manifest_path({**config, "cache_paths": {"processed": output_path.parent}}, "processed")
     if not bool(config.get("rebuild") or config.get("processed_cache_rebuild")):
         reusable = stage_is_reusable(manifest_path, output_path, pipeline=pipeline, stage="processed", config_signature=config_signature, upstream_signature=source_signature)
@@ -201,7 +207,7 @@ def build_processed_cache(config_path: Path, pipeline: str, source_cache_path: P
     else:
         raise ValueError(f"Unsupported pipeline: {pipeline}")
     records = [row for rows in reusable_records.values() for row in rows] + records
-    payload = {"schema_version": CACHE_SCHEMA_VERSION, "record_schema": "roi_observation_v2", "pipeline": pipeline, "roi_records": records, "source_signature": dependency_signature(source), "config_signature": config_signature}
+    payload = {"schema_version": CACHE_SCHEMA_VERSION, "record_schema": "roi_observation_v2", "visual_response_cache_version": VISUAL_RESPONSE_CACHE_VERSION, "pipeline": pipeline, "roi_records": records, "source_signature": dependency_signature(source), "config_signature": config_signature}
     save_npz_cache(output_path, payload)
     indexed = save_indexed_records(
         output_path.parent,

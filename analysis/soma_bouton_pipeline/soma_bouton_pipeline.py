@@ -121,7 +121,7 @@ from analysis.shared.analysis_cache import (
 from analysis.shared.cache_utils import METHODOLOGY_VERSION, array_signature, family_results_cache_path, family_scope_reuse_report, load_family_results_cache, load_reusable_family_scope_rows, load_npz_cache, save_family_results_cache, save_npz_cache, source_cache_signature
 from analysis.shared.cache_config import normalize_staged_config
 from analysis.cache_builders.incremental_soma_shuffle import load_or_build as load_or_build_soma_shuffle_incremental
-from analysis.shared.classification_cache import apply_cached_visual_classification, load_classification_records
+from analysis.shared.classification_cache import apply_cached_visual_classification, load_cached_visual_response_rows, load_classification_records
 from analysis.shared.progression import run_soma_bouton_progression
 from analysis.shared.plot_profiles import apply_plot_profile
 from analysis.shared.runtime_diagnostics import annotate_cache_records, finish as finish_runtime_diagnostics, snapshot as snapshot_runtime_diagnostics, summarize_stage_groups
@@ -2248,10 +2248,17 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             and (not bool((active_filter.get(str(row.get("compartment") or "").lower(), {}) or {}).get("enabled", False))
                  or (str(row.get("expid") or ""), str(row.get("compartment") or ""), int(row.get("roi_index", -1))) in {(str(item.get("expid") or ""), str(item.get("compartment") or ""), int(item.get("roi_index", -1))) for item in activity_rows if bool(item.get("is_active", False))})
         ]
-    visual_response_rows = apply_visual_response_fdr(visual_response_rows)
     staged_classification = load_classification_records(config.get("classification_cache_path"))
-    if staged_classification:
-        visual_response_rows = apply_cached_visual_classification(visual_response_rows, staged_classification)
+    cached_visual_response_rows = load_cached_visual_response_rows(staged_classification)
+    if cached_visual_response_rows:
+        visual_response_rows = apply_visual_response_fdr(cached_visual_response_rows)
+        if staged_classification:
+            visual_response_rows = apply_cached_visual_classification(visual_response_rows, staged_classification)
+        step_message("visual response: reused staged classification rows")
+    else:
+        visual_response_rows = apply_visual_response_fdr(visual_response_rows)
+        if staged_classification:
+            visual_response_rows = apply_cached_visual_classification(visual_response_rows, staged_classification)
 
     visual_scope_signatures = _family_scope_signatures(visual_response_rows)
     coincidence_scope_signatures = _family_scope_signatures(coincidence_rows)
