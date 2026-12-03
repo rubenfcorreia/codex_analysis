@@ -363,3 +363,11 @@ def test_staged_runner_stops_before_family_dependent_caches(tmp_path: Path, monk
     assert calls == ["processed", "initial_analysis", "classification"]
     assert result["analysis_families"] == []
     assert result["stopped_before"] == "for_analysis"
+
+
+def test_config_loads_enabled_comparison_preset_library(tmp_path: Path):
+    library = tmp_path / "presets.json"
+    library.write_text("{\"presets\": {\"all_states\": {\"state_comparison_states\": [\"nrem\"]}}}")
+    config = normalize_staged_config({"comparison_presets_file": "presets.json", "comparison_preset_names": ["all_states"]}, pipeline="soma_bouton", base_dir=tmp_path)
+    assert config["comparison_presets"]["all_states"]["state_comparison_states"] == ["nrem"]
+    assert config["_comparison_preset_library_selection"] is True

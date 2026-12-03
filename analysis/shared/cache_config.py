@@ -63,6 +63,26 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
     analysis = config.get("analysis") or {}
     plots = config.get("plots") or {}
     cache = config.get("cache") or {}
+    preset_library_file = config.get("comparison_presets_file")
+    if preset_library_file and base_dir is not None:
+        preset_path = Path(str(preset_library_file))
+        if not preset_path.is_absolute():
+            preset_path = base_dir / preset_path
+        if not preset_path.exists():
+            raise FileNotFoundError(f"Comparison-preset library does not exist: {preset_path}")
+        import json
+        with preset_path.open() as handle:
+            preset_payload = json.load(handle)
+        if isinstance(preset_payload, Mapping) and isinstance(preset_payload.get("presets"), Mapping):
+            preset_payload = preset_payload["presets"]
+        if not isinstance(preset_payload, Mapping):
+            raise ValueError(f"Comparison-preset library must contain a mapping: {preset_path}")
+        config["comparison_presets"] = deepcopy(dict(preset_payload))
+        config["comparison_presets_file"] = str(preset_path)
+        enabled = config.get("comparison_preset_names") or config.get("enabled_comparison_presets")
+        if enabled is not None:
+            config["comparison_preset_names"] = list(enabled) if not isinstance(enabled, str) else [enabled]
+        config["_comparison_preset_library_selection"] = True
 
     # Keep the long, pipeline-specific family registry outside the main config.
     family_settings = {}
@@ -176,6 +196,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
     _put_if_present(config, plots, "visual_response_entity_max_figures")
     _put_if_present(config, plots, "poster_ready_only", "poster_ready")
     _put_if_present(config, plots, "plots_only_include_supporting_figures", "supporting_figures")
+    _put_if_present(config, initial_analysis, "preserve_pupil_nrem_substates")
 
     if "cache_paths" in config:
         config["cache_paths"] = dict(config["cache_paths"] or {})

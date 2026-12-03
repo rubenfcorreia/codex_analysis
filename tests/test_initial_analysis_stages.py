@@ -51,3 +51,14 @@ def test_preferred_states_collapse_nrem_pupil_substates_and_add_sleep_only_views
     views = build_preferred_state_views(records, lambda row: row)
     assert set(views) >= {"movie_sleep_states", "sleep_sleep_states"}
     assert views["movie_sleep_states"][0]["state_activity"] == {"nrem": 3.5}
+
+
+def test_initial_analysis_can_preserve_pupil_nrem_substates(tmp_path: Path):
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"pipeline": {"name": "soma_bouton"}, "initial_analysis": {"preserve_pupil_nrem_substates": True}}))
+    processed = tmp_path / "processed.npz"
+    save_npz_cache(processed, {"roi_records": [{"roi_key": "d1", "expid": "e1", "state_activity": {"nrem_pupil_small": 4.0, "nrem_pupil_big": 3.0}}]})
+    initial = tmp_path / "initial.npz"
+    build_initial_analysis(config, "soma_bouton", processed, initial)
+    record = load_npz_cache(initial)["records"][0]
+    assert record["state_activity"] == {"nrem_pupil_big": 3.0, "nrem_pupil_small": 4.0}

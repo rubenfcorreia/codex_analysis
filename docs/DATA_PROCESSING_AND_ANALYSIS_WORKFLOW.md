@@ -246,6 +246,9 @@ The staged dendrite and soma/bouton configs use these sections:
 | `analysis` | `families_file` selects the family registry; optional `families` overrides it, with `[]` stopping the staged run before `for_analysis`. |
 | `cache` | `mode`, signature validation, removed-expID archiving, worker count. |
 | `plots` | `profile` (`full`, `analysis_only`, `poster_only`), `plots_only`, and `config_file` (normally `plot_config.json`). |
+| `comparison_presets_file` | Shared preset-library JSON. The library contains named comparison overrides; active names are selected with `comparison_preset_names`. |
+| `comparison_preset_names` | Enabled preset names. Normal runs execute these presets automatically; enabled defaults include `blank_state_comparisons`, `movies_state_comparisons`, `quiet_blank_movies_sleep_states`, and `all_states`. |
+| `initial_analysis.preserve_pupil_nrem_substates` | Preserve the five pupil-size NREM labels instead of collapsing them into aggregate `nrem`; the `nrem_substates_vs_sleep` preset enables this for its comparison run. |
 | `initial_analysis` | General plots and absolute/relative preferred-state tie tolerances. |
 
 Advanced driver keys cover state overrides, locomotion thresholds, rebuild

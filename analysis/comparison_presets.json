@@ -1,0 +1,57 @@
+{
+  "presets": {
+    "movies_state_comparisons": {
+      "state_comparison_states": [
+        "quiet_awake_movies",
+        "nrem_movies",
+        "rem_movies"
+      ]
+    },
+    "blank_state_comparisons": {
+      "state_comparison_states": [
+        "quiet_awake_blank",
+        "nrem_blank",
+        "rem_blank"
+      ]
+    },
+    "all_states": {
+      "state_comparison_states": [
+        "quiet_awake_blank",
+        "nrem_blank",
+        "rem_blank",
+        "quiet_awake_movies",
+        "nrem_movies",
+        "rem_movies",
+        "quiet_awake",
+        "rem",
+        "nrem_pupil_extra_small",
+        "nrem_pupil_small",
+        "nrem_pupil_medium",
+        "nrem_pupil_big",
+        "nrem_pupil_extra_big"
+      ],
+      "preserve_pupil_nrem_substates": true
+    },
+    "nrem_substates_vs_sleep": {
+      "state_comparison_states": [
+        "quiet_awake",
+        "rem",
+        "nrem_pupil_extra_small",
+        "nrem_pupil_small",
+        "nrem_pupil_medium",
+        "nrem_pupil_big",
+        "nrem_pupil_extra_big"
+      ],
+      "preserve_pupil_nrem_substates": true
+    },
+    "quiet_blank_movies_sleep_states": {
+      "state_comparison_states": [
+        "quiet_awake_blank",
+        "quiet_awake_movies",
+        "quiet_awake",
+        "nrem",
+        "rem"
+      ]
+    }
+  }
+}

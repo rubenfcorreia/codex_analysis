@@ -29,32 +29,34 @@ def _numeric(value: Any) -> float | None:
     return number if number == number else None
 
 
-def _preferred_state_label(state: Any) -> str:
-    """Use one overall NREM label for pupil-defined NREM substates."""
+def _preferred_state_label(state: Any, preserve_pupil_nrem_substates: bool = False) -> str:
+    """Collapse pupil NREM substates unless explicitly requested."""
     label = str(state)
+    if preserve_pupil_nrem_substates:
+        return label
     return "nrem" if label.startswith("nrem_pupil_") else label
 
 
-def _collapse_state_values(values: Mapping[str, float]) -> dict[str, float]:
+def _collapse_state_values(values: Mapping[str, float], preserve_pupil_nrem_substates: bool = False) -> dict[str, float]:
     grouped: dict[str, list[float]] = {}
     explicit: dict[str, list[float]] = {}
     for state, value in values.items():
-        label = _preferred_state_label(state)
+        label = _preferred_state_label(state, preserve_pupil_nrem_substates)
         grouped.setdefault(label, []).append(float(value))
         if str(state) == label:
             explicit.setdefault(label, []).append(float(value))
     return {label: sum(explicit.get(label, candidates)) / len(explicit.get(label, candidates)) for label, candidates in grouped.items()}
 
 
-def _summarize_record(record: Mapping[str, Any], abs_tolerance: float = 0.0, rel_tolerance: float = 0.01) -> dict[str, Any]:
+def _summarize_record(record: Mapping[str, Any], abs_tolerance: float = 0.0, rel_tolerance: float = 0.01, preserve_pupil_nrem_substates: bool = False) -> dict[str, Any]:
     state_activity = record.get("state_activity") or record.get("activity_by_state") or {}
     state_frequency = record.get("state_frequency") or record.get("frequency_by_state") or {}
     if not isinstance(state_activity, Mapping):
         state_activity = {}
     if not isinstance(state_frequency, Mapping):
         state_frequency = {}
-    activity = _collapse_state_values({str(k): value for k, v in state_activity.items() if (value := _numeric(v)) is not None})
-    frequency = _collapse_state_values({str(k): value for k, v in state_frequency.items() if (value := _numeric(v)) is not None})
+    activity = _collapse_state_values({str(k): value for k, v in state_activity.items() if (value := _numeric(v)) is not None}, preserve_pupil_nrem_substates)
+    frequency = _collapse_state_values({str(k): value for k, v in state_frequency.items() if (value := _numeric(v)) is not None}, preserve_pupil_nrem_substates)
     maximum = max(activity.values()) if activity else None
     tolerance = max(float(abs_tolerance), float(rel_tolerance) * abs(float(maximum))) if maximum is not None else 0.0
     preferred_states = sorted(state for state, value in activity.items() if maximum is not None and float(maximum) - float(value) <= tolerance)
@@ -112,6 +114,7 @@ def build_initial_analysis(config_path: Path, pipeline: str, processed_cache_pat
     initial_settings = config.get("initial_analysis", {}) if isinstance(config.get("initial_analysis", {}), Mapping) else {}
     abs_tolerance = float(initial_settings.get("state_tie_absolute_tolerance", 0.0))
     rel_tolerance = float(initial_settings.get("state_tie_relative_tolerance", 0.01))
+    preserve_pupil_nrem_substates = bool(initial_settings.get("preserve_pupil_nrem_substates", False))
     grouped = _group_records(rows)
     previous_index = load_index_manifest(output_path.parent, "initial_analysis")
     previous_artifacts = dict((previous_index.get("records") or {}).get("artifacts") or {})
@@ -127,8 +130,8 @@ def build_initial_analysis(config_path: Path, pipeline: str, processed_cache_pat
                 reusable_records.extend(cached)
                 continue
         changed_rows.extend(scope_rows)
-    records = reusable_records + [_summarize_record(row, abs_tolerance, rel_tolerance) for row in changed_rows if isinstance(row, Mapping)]
-    preferred_state_views = build_preferred_state_views(rows, lambda row: _summarize_record(row, abs_tolerance, rel_tolerance))
+    records = reusable_records + [_summarize_record(row, abs_tolerance, rel_tolerance, preserve_pupil_nrem_substates) for row in changed_rows if isinstance(row, Mapping)]
+    preferred_state_views = build_preferred_state_views(rows, lambda row: _summarize_record(row, abs_tolerance, rel_tolerance, preserve_pupil_nrem_substates))
     payload = {
         "schema_version": CACHE_SCHEMA_VERSION,
         "record_schema": "roi_observation_summary_v2",

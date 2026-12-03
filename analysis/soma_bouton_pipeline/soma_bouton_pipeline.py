@@ -461,6 +461,9 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
     plan = build_comparison_preset_batch_plan(presets, **plan_kwargs)
     if not plan.presets:
         return []
+    if config.get("_comparison_preset_library_selection") and not set(POSTER_REQUIRED_COMPARISON_PRESETS).issubset({name for name, _ in plan.presets}):
+        missing = sorted(set(POSTER_REQUIRED_COMPARISON_PRESETS) - {name for name, _ in plan.presets})
+        raise RuntimeError(f"Poster generation requires enabled comparison presets: {missing}")
     resolved_names = [name for name, _ in plan.presets]
     if preset_names and set(resolved_names) != set(preset_names):
         raise RuntimeError(
@@ -582,7 +585,7 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
         manifests.append(run_pipeline(preset_config))
         preset_configs[preset_name] = preset_config
 
-    if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only"))):
+    if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only")) or bool(config.get("_comparison_preset_library_selection"))):
         final_config = copy.deepcopy(preset_configs[plan.reference_preset_name])
         final_config["plots_only"] = True
         final_config["poster_ready_only"] = True
@@ -3012,7 +3015,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     blank_preset_comparison_rows: List[Dict[str, Any]] = []
     movie_preset_comparison_rows: List[Dict[str, Any]] = []
     if bool(config.get("generate_poster_ready_figures", True)):
-        poster_output_dir = ensure_dir(REPO_ROOT / "results" / "poster_ready")
+        poster_output_dir = ensure_dir((resolve_repo_path(config["comparison_output_root"], repo_root) / "figures" / "poster_ready") if config.get("comparison_output_root") else (layout.run_root / "figures" / "poster_ready"))
 
         def _state_values_from_rows(rows: Sequence[Dict[str, Any]]) -> Dict[str, List[float]]:
             grouped: Dict[str, Dict[str, List[float]]] = {}
@@ -3097,13 +3100,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
         blank_state_order = ["quiet_awake_blank", "nrem_blank", "rem_blank"]
         movie_state_order = ["quiet_awake_movies", "nrem_movies", "rem_movies"]
         mixed_model_contrast_p_source = str(config.get("mixed_model_contrast_p_source") or "classical")
-        preset_result_root = Path(
-            config.get("comparison_output_root")
-            or config.get("result_root")
-            or DEFAULT_CONFIG["result_root"]
-        )
-        if not preset_result_root.is_absolute():
-            preset_result_root = REPO_ROOT / preset_result_root
+        preset_result_root = resolve_repo_path(config.get("comparison_output_root") or config.get("result_root") or DEFAULT_CONFIG["result_root"], repo_root)
 
         def _load_preset_csv_rows(preset_name: str, csv_name: str) -> List[Dict[str, Any]]:
             return load_comparison_preset_csv_rows(preset_result_root, preset_name, csv_name, logger=logger)

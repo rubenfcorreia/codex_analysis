@@ -18101,6 +18101,9 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
     plan = build_comparison_preset_batch_plan(presets, **plan_kwargs)
     if not plan.presets:
         return False
+    if config.get("_comparison_preset_library_selection") and not set(POSTER_REQUIRED_COMPARISON_PRESETS).issubset({name for name, _ in plan.presets}):
+        missing = sorted(set(POSTER_REQUIRED_COMPARISON_PRESETS) - {name for name, _ in plan.presets})
+        raise RuntimeError(f"Poster generation requires enabled comparison presets: {missing}")
     resolved_names = [name for name, _ in plan.presets]
     if preset_names and set(resolved_names) != set(preset_names):
         raise RuntimeError(
@@ -18223,7 +18226,7 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
                 pass
         preset_configs[preset_name] = preset_config
 
-    if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only"))):
+    if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only")) or bool(config.get("_comparison_preset_library_selection"))):
         final_config = copy.deepcopy(preset_configs[plan.reference_preset_name])
         final_config["plots_only"] = True
         final_config["poster_ready_only"] = bool(config.get("poster_ready_only"))
