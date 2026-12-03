@@ -45,7 +45,7 @@
     "repo_base": "/home/rubencorreia/data/Repository"
   },
   "inputs": {
-    "expids_file": "experiments.json"
+    "expids_file": "experiments_nrem_only.json"
   },
   "comparison_presets_file": "../comparison_presets.json",
   "comparison_preset_names": [
