@@ -68,6 +68,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
         preset_path = Path(str(preset_library_file))
         if not preset_path.is_absolute():
             preset_path = base_dir / preset_path
+        preset_path = preset_path.resolve()
         if not preset_path.exists():
             raise FileNotFoundError(f"Comparison-preset library does not exist: {preset_path}")
         import json
@@ -77,11 +78,24 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
             preset_payload = preset_payload["presets"]
         if not isinstance(preset_payload, Mapping):
             raise ValueError(f"Comparison-preset library must contain a mapping: {preset_path}")
-        config["comparison_presets"] = deepcopy(dict(preset_payload))
+        preset_definitions = deepcopy(dict(preset_payload))
+        enabled_names = []
+        for preset_name, preset_config in preset_definitions.items():
+            if not isinstance(preset_config, Mapping):
+                raise ValueError(f"Comparison preset '{preset_name}' must contain a mapping: {preset_path}")
+            if preset_config.get("enabled", True):
+                enabled_names.append(str(preset_name))
+            preset_config.pop("enabled", None)
+        config["comparison_presets"] = preset_definitions
         config["comparison_presets_file"] = str(preset_path)
-        enabled = config.get("comparison_preset_names") or config.get("enabled_comparison_presets")
-        if enabled is not None:
+        explicit_names = "comparison_preset_names" in config or "enabled_comparison_presets" in config
+        enabled = config.get("comparison_preset_names")
+        if enabled is None:
+            enabled = config.get("enabled_comparison_presets")
+        if explicit_names and enabled is not None:
             config["comparison_preset_names"] = list(enabled) if not isinstance(enabled, str) else [enabled]
+        elif not explicit_names:
+            config["comparison_preset_names"] = enabled_names
         config["_comparison_preset_library_selection"] = True
 
     # Keep the long, pipeline-specific family registry outside the main config.

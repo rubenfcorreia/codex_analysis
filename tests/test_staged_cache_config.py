@@ -367,7 +367,20 @@ def test_staged_runner_stops_before_family_dependent_caches(tmp_path: Path, monk
 
 def test_config_loads_enabled_comparison_preset_library(tmp_path: Path):
     library = tmp_path / "presets.json"
-    library.write_text("{\"presets\": {\"all_states\": {\"state_comparison_states\": [\"nrem\"]}}}")
-    config = normalize_staged_config({"comparison_presets_file": "presets.json", "comparison_preset_names": ["all_states"]}, pipeline="soma_bouton", base_dir=tmp_path)
+    library.write_text('{"presets": {"all_states": {"enabled": true, "state_comparison_states": ["nrem"]}, "disabled": {"enabled": false}}}')
+    config = normalize_staged_config({"comparison_presets_file": "presets.json"}, pipeline="soma_bouton", base_dir=tmp_path)
     assert config["comparison_presets"]["all_states"]["state_comparison_states"] == ["nrem"]
+    assert "enabled" not in config["comparison_presets"]["all_states"]
+    assert config["comparison_preset_names"] == ["all_states"]
     assert config["_comparison_preset_library_selection"] is True
+
+
+def test_explicit_comparison_preset_names_override_library_enabled_flags(tmp_path: Path):
+    library = tmp_path / "presets.json"
+    library.write_text('{"presets": {"enabled_one": {"enabled": true}, "disabled_one": {"enabled": false}}}')
+    config = normalize_staged_config(
+        {"comparison_presets_file": "presets.json", "comparison_preset_names": ["disabled_one"]},
+        pipeline="soma_bouton",
+        base_dir=tmp_path,
+    )
+    assert config["comparison_preset_names"] == ["disabled_one"]

@@ -35,8 +35,8 @@
     "initial_analysis.state_tie_absolute_tolerance": "Absolute tolerance used when deciding whether two states are tied for the preferred state.",
     "initial_analysis.state_tie_relative_tolerance": "Relative tolerance used when deciding whether two states are tied for the preferred state.",
     "initial_analysis.preserve_pupil_nrem_substates": "Preserve pupil-size NREM substates instead of collapsing them into aggregate nrem.",
-    "comparison_presets_file": "Preset-library JSON containing named comparison configurations.",
-    "comparison_preset_names": "Enabled preset names executed automatically during normal runs."
+    "comparison_presets_file": "Preset-library JSON containing named comparison configurations and their enabled flags.",
+    "comparison_preset_names": "Optional explicit preset-name override; when omitted, enabled flags in comparison_presets_file are used."
   },
   "cpu_thread_limit": 1,
   "pipeline": {
@@ -48,12 +48,6 @@
     "expids_file": "experiments.json"
   },
   "comparison_presets_file": "../comparison_presets.json",
-  "comparison_preset_names": [
-    "blank_state_comparisons",
-    "movies_state_comparisons",
-    "quiet_blank_movies_sleep_states",
-    "all_states"
-  ],
   "paths": {
     "output_root": "results/soma_bouton_pipeline",
     "cache_root": "results/soma_bouton_pipeline/cache",
