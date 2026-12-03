@@ -45,7 +45,7 @@
     "repo_base": "/home/rubencorreia/data/Repository"
   },
   "inputs": {
-    "expids_file": "experiments_nrem_only.json"
+    "expids_file": "experiments.json"
   },
   "comparison_presets_file": "../comparison_presets.json",
   "paths": {
@@ -67,10 +67,22 @@
   },
   "classification": {
     "active_roi_filter": {
-      "soma": {"enabled": false, "min_event_count": 1},
-      "bouton": {"enabled": false, "min_event_count": 1},
-      "dendrite": {"enabled": false, "min_event_count": 1},
-      "spine": {"enabled": false, "min_event_count": 1}
+      "soma": {
+        "enabled": false,
+        "min_event_count": 1
+      },
+      "bouton": {
+        "enabled": false,
+        "min_event_count": 1
+      },
+      "dendrite": {
+        "enabled": false,
+        "min_event_count": 1
+      },
+      "spine": {
+        "enabled": false,
+        "min_event_count": 1
+      }
     },
     "visual_response_metric": "mean",
     "preferred_state": {
