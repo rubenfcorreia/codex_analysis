@@ -221,7 +221,7 @@ def build_shuffle_dataset_once(
     target.parent.mkdir(parents=True, exist_ok=True)
     canonical = {str(key): np.asarray(value, dtype=float).reshape(-1) for key, value in signals.items()}
     duplicate_count = len(canonical) - len(set(canonical))
-    log(f"SHUFFLE DATASET: build start | pipeline={pipeline} | presets={int(preset_count)}")
+    log(f"SHUFFLE DATASET: prepare | pipeline={pipeline} | presets={int(preset_count)} | path={target}")
     log(f"SHUFFLE DATASET: source inventory | signals={len(signals)} | unique_keys={len(canonical)} | duplicate_keys={duplicate_count}")
     if duplicate_count:
         raise ValueError(f"duplicate canonical shuffle keys: {duplicate_count}")
@@ -237,14 +237,18 @@ def build_shuffle_dataset_once(
     if required > free:
         raise OSError(f"insufficient disk space for {pipeline} shuffle dataset: need {required}, free {free}")
     if target.exists():
+        log(f"SHUFFLE DATASET: existing artifact found | action=validate_for_reuse | path={target}")
         try:
             with ShuffleDataset(target, metadata, readonly=True) as existing:
                 existing.validate_signal_inventory(canonical, shuffle_n=int(shuffle_n), seed=int(seed), min_shift_frames=int(min_shift_frames))
                 payload = {"path": str(target), "sha256": _file_sha256(target), "signals": len(canonical), "replicates": int(shuffle_n), "source_signature": str(metadata.get("source_signature", "")), "status": "reused"}
-                log(f"SHUFFLE DATASET: build complete | path={target} | signals={len(canonical)} | replicates={int(shuffle_n)} | sha256={payload['sha256']}")
+                log(f"SHUFFLE DATASET: reuse complete | status=reused | path={target} | signals={len(canonical)} | replicates={int(shuffle_n)} | sha256={payload['sha256']}")
                 return payload
         except (OSError, ValueError, KeyError) as exc:
             log(f"SHUFFLE DATASET: validation failure | reason=stale_or_incompatible | action=rebuild | detail={exc}")
+    else:
+        log(f"SHUFFLE DATASET: no existing artifact | action=build | path={target}")
+    log(f"SHUFFLE DATASET: build start | reason={'stale_or_incompatible' if target.exists() else 'missing'} | path={target}")
     temporary = target.with_name(f".{target.name}.building")
     if temporary.exists():
         log(f"SHUFFLE DATASET: incomplete build rejected | path={temporary}")
@@ -262,7 +266,7 @@ def build_shuffle_dataset_once(
         dataset.close(complete=False)
         raise
     payload = {"path": str(target), "sha256": _file_sha256(target), "signals": len(canonical), "replicates": int(shuffle_n), "source_signature": str(metadata.get("source_signature", "")), "status": "built"}
-    log(f"SHUFFLE DATASET: build complete | path={target} | signals={len(canonical)} | replicates={int(shuffle_n)} | sha256={payload['sha256']}")
+    log(f"SHUFFLE DATASET: build complete | status=built | path={target} | signals={len(canonical)} | replicates={int(shuffle_n)} | sha256={payload['sha256']}")
     return payload
 
 
@@ -314,16 +318,20 @@ def build_mask_aware_shuffle_dataset_once(path: Path | str, metadata: Mapping[st
     meta = dict(metadata); meta.update({"schema_version": MASK_AWARE_SCHEMA_VERSION, "pipeline": str(pipeline), "shuffle_n": int(shuffle_n), "shuffle_seed": int(seed), "min_shift_frames": int(min_shift_frames), "entry_signature": hashlib.sha256("".join(f"{k}:{hashlib.sha256(v.tobytes()).hexdigest()}" for k, v in sorted(canonical.items())).encode()).hexdigest()})
     meta_hash = hashlib.sha256(_attrs_json(meta).encode()).hexdigest()
     required = estimate_dataset_bytes({k: v.size for k, v in canonical.items()}, shuffle_n)
-    log(f"MASK-AWARE DATASET: build start | pipeline={pipeline} | entries={len(canonical)} | required_bytes={required}")
+    log(f"MASK-AWARE DATASET: prepare | pipeline={pipeline} | entries={len(canonical)} | required_bytes={required}")
     if target.exists():
+        log(f"MASK-AWARE DATASET: existing artifact found | action=validate_for_reuse | path={target}")
         try:
             import h5py
             with h5py.File(target, "r") as h:
                 if h.attrs.get("meta_hash", "") == meta_hash and int(h.attrs.get("schema_version", -1)) == MASK_AWARE_SCHEMA_VERSION and str(h.attrs.get("complete", "false")).lower() == "true":
-                    log(f"MASK-AWARE DATASET: reuse | path={target} | entries={len(canonical)}")
+                    log(f"MASK-AWARE DATASET: reuse complete | status=reused | path={target} | entries={len(canonical)}")
                     return {"path": str(target), "status": "reused", "entries": len(canonical), "meta_hash": meta_hash}
         except (OSError, ValueError):
             log("MASK-AWARE DATASET: validation failure | reason=stale_or_incompatible | action=rebuild")
+    else:
+        log(f"MASK-AWARE DATASET: no existing artifact | action=build | path={target}")
+    log(f"MASK-AWARE DATASET: build start | reason={'stale_or_incompatible' if target.exists() else 'missing'} | path={target}")
     import h5py
     temporary = target.with_name(f".{target.name}.building")
     if temporary.exists(): temporary.unlink()
@@ -337,6 +345,7 @@ def build_mask_aware_shuffle_dataset_once(path: Path | str, metadata: Mapping[st
             if index == 1 or index == len(canonical) or index % 100 == 0: log(f"MASK-AWARE DATASET: progress | {index}/{len(canonical)} | key={key}")
         h.attrs["complete"] = "true"
     os.replace(temporary, target)
+    log(f"MASK-AWARE DATASET: build complete | status=built | path={target} | entries={len(canonical)}")
     return {"path": str(target), "status": "built", "entries": len(canonical), "meta_hash": meta_hash}
 
 class MaskAwareShuffleDataset:

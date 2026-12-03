@@ -19095,6 +19095,7 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
         "shared_shuffle": {"path": str(shared_shuffle_cache_file) if shared_shuffle_cache_file is not None else None, "scope": "invariant_nulls", "status": "reused" if not shared_shuffle_cache_rebuilt else "rebuilt"},
     }
     results["cache_summary"] = cache_summary
+    step_message("CACHE STATUS: " + " | ".join(f"{name}={details.get('status', 'unknown')}" for name, details in cache_summary.items()))
     results["stage_timings"] = get_stage_timings()
     results["stage_group_timings"] = summarize_stage_groups(results["stage_timings"])
     results["cache_summary"]["cache_records"] = annotate_cache_records(

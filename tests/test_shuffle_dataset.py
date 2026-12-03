@@ -52,7 +52,8 @@ def test_pipeline_dataset_builds_once_and_logs_reuse(tmp_path: Path):
     assert first["status"] == "built"
     assert second["status"] == "reused"
     assert first["sha256"] == second["sha256"]
-    assert any("build start | pipeline=test | presets=3" in line for line in logs)
+    assert any("prepare | pipeline=test | presets=3" in line for line in logs)
+    assert any("reuse complete | status=reused" in line for line in logs)
     assert any("source inventory | signals=2 | unique_keys=2 | duplicate_keys=0" in line for line in logs)
     assert any("build complete" in line for line in logs)
     with ShuffleDataset(path, {}, readonly=True) as dataset:

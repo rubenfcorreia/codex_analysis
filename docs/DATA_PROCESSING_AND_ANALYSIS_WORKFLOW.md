@@ -431,6 +431,14 @@ The driver loads/rebuilds caches, pools same-day sessions, creates state masks,
 prepares visual-response cohorts, dispatches analysis families, and writes
 manifests/tables/figures.
 
+Both the dendrites and soma/bouton launchers emit a compact `CACHE STATUS` line after cache resolution. It reports each cache stage explicitly, for example:
+
+```text
+CACHE STATUS: source=reused | analysis_day=reused | analysis_tables=built | analysis_results=reused | shared_shuffle=reused
+```
+
+Use `reused` for a compatible warm cache, `built` or `rebuilt` for newly written or invalidated artifacts, and `skipped` or `disabled` when configuration prevents a stage from running. The detailed shuffle-dataset logs additionally distinguish validation, reuse, stale-artifact rebuilds, and fresh builds.
+
 ### Processing sequence
 
 1. Load source experiments and source cache.

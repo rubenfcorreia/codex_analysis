@@ -3982,6 +3982,13 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
         _stage("poster-ready outputs", f"{len(poster_ready_figures)} figures written")
         for figure_path in poster_ready_figures:
             print(f"  - {figure_path}")
+    _stage("cache summary", " | ".join([
+        f"analysis_results={manifest_json['cache_summary'].get('analysis_results_cache_status', 'unknown')}",
+        f"analysis_tables={manifest_json['cache_summary'].get('analysis_tables_cache_status', 'unknown')}",
+        f"pairwise_family={manifest_json['cache_summary'].get('pairwise_family_cache_status', 'unknown')}",
+        f"shared_shuffle={manifest_json['cache_summary'].get('shared_shuffle_cache_status', 'unknown')}",
+        f"union_rows={manifest_json.get('union_rows_cache', {}).get('status', 'unknown')}",
+    ]))
     _stage("completed", f"{preset_name} with {len(experiment_rows)} experiments")
     manifest = manifest_json
     return manifest
