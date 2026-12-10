@@ -9,6 +9,7 @@ from typing import Any, Mapping
 
 from analysis.shared.cache_config import normalize_staged_config
 from analysis.shared.pipeline_logging import configure_run_logging, log_event, log_exception, log_path
+from analysis.shared.resource_monitor import monitor_resources
 
 
 def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -61,6 +62,7 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
     raise ValueError(f"Unsupported pipeline: {pipeline}")
 
 
+@monitor_resources("staged_cache_stage", log_root=Path.cwd() / "logs")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)

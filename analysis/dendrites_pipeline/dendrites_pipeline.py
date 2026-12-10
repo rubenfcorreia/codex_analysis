@@ -43,6 +43,7 @@ from analysis.shared.result_manifest import AnalysisJobSpec, collect_output_arti
 from analysis.shared.run_timing import RunTimer, attach_timing_to_outputs, write_timing_report
 from analysis.shared.plot_profiles import apply_plot_profile
 from analysis.shared.runtime_diagnostics import annotate_cache_records, finish as finish_runtime_diagnostics, snapshot as snapshot_runtime_diagnostics, summarize_stage_groups
+from analysis.shared.resource_monitor import monitor_resources
 from analysis.shared.pipeline_logging import (
     current_step_prefix as shared_current_step_prefix,
     eprint as shared_eprint,
@@ -3920,7 +3921,8 @@ def normalize_positive_int(value: Any, default: int, field_name: str) -> int:
 def apply_cpu_thread_limit(thread_limit: Any) -> int:
     """Limit native math-library threads for this process and subprocesses."""
     global _CPU_THREAD_LIMIT_CONTROLLER
-    limit = normalize_positive_int(thread_limit, DEFAULT_CPU_THREAD_LIMIT, "cpu_thread_limit")
+    # Pipelines are intentionally single-CPU; retain the argument for config compatibility.
+    limit = 1
     for env_var in CPU_THREAD_LIMIT_ENV_VARS:
         os.environ[env_var] = str(limit)
     if threadpool_limits is not None:
@@ -19034,15 +19036,16 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
     _restore_roi_split_from_analysis_tables(results, analysis_cache_for_run)
     if not plots_only and isinstance(analysis_cache_for_run.get("analysis_tables"), dict):
         analysis_tables_meta = {"analysis_unit": str(analysis_cache_for_run.get("analysis_unit", "day")), "source_config_hash": str(source_cache.get("config_hash", ""))}
-        save_analysis_tables_cache(
-            analysis_tables_cache_file,
-            {
-                "schema_version": ANALYSIS_TABLE_CACHE_SCHEMA_VERSION,
-                "meta": cacheable(analysis_tables_meta),
-                "meta_hash": analysis_cache_meta_hash(analysis_tables_meta),
-                "analysis_tables": cacheable(analysis_cache_for_run["analysis_tables"]),
-            },
-        )
+        with step_scope("analysis tables cache write", task="cache"):
+            save_analysis_tables_cache(
+                analysis_tables_cache_file,
+                {
+                    "schema_version": ANALYSIS_TABLE_CACHE_SCHEMA_VERSION,
+                    "meta": cacheable(analysis_tables_meta),
+                    "meta_hash": analysis_cache_meta_hash(analysis_tables_meta),
+                    "analysis_tables": cacheable(analysis_cache_for_run["analysis_tables"]),
+                },
+            )
 
     # Save the analysis-results cache before figure generation so `plots_only` can still reuse it
     # even if a later plot or poster step fails.
@@ -19155,7 +19158,8 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
         }
         if not plots_only:
             save_analysis_tables_cache(analysis_tables_cache_file, analysis_tables_payload)
-            save_analysis_results_cache(analysis_results_cache_file, analysis_results_payload)
+            with step_scope("analysis results cache write", task="cache"):
+                save_analysis_results_cache(analysis_results_cache_file, analysis_results_payload)
             if shared_shuffle_cache_file is not None and isinstance(shared_shuffle_cache, dict):
                 save_shared_shuffle_cache(shared_shuffle_cache_file, shared_shuffle_cache)
             info(f"Cache saved to: {cache_path}")
@@ -19219,6 +19223,7 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
     else:
         info("Issues encountered: none")
     return 0
+@monitor_resources("dendrites", log_root=Path(__file__).resolve().parents[2] / "logs")
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args_list = list(argv) if argv is not None else sys.argv[1:]
     config_path = None

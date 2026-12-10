@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 
 for _name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-    os.environ.setdefault(_name, "1")
+    os.environ[_name] = "1"
 
 import argparse
 import csv
@@ -24,6 +24,7 @@ from analysis.shared.state_utils import derive_animal_id, derive_date, make_day_
 from analysis.shared.result_layout import resolve_result_layout
 
 from .plots import save_pca_figures
+from analysis.shared.resource_monitor import monitor_resources
 
 LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class PCAConfig:
             include_spines=bool(value.get("include_spines", False)),
             spine_sources=tuple(value.get("spine_sources", [])),
             metric=str(value.get("metric", "dF")),
-            thread_limit=max(1, int(value.get("thread_limit", 1))),
+            thread_limit=1,
             auto_discover_expids=bool(value.get("auto_discover_expids", True)),
             source_configs=tuple(value.get("source_configs", ("analysis/soma_bouton_pipeline/pipeline_config.json", "analysis/dendrites_pipeline/pipeline_config.json"))),
         )
@@ -465,6 +466,7 @@ def run_pca_pipeline(config: PCAConfig, repo_root: Path) -> Dict[str, Any]:
     return summary
 
 
+@monitor_resources("pca", log_root=Path(__file__).resolve().parents[2] / "logs")
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Exploratory same-day PCA of soma and bouton activity.")
     parser.add_argument("--config", type=Path, required=True)

@@ -16,6 +16,7 @@ from analysis.cache_builders.common import cache_root
 from analysis.cache_builders.run_pipeline_stage import run_stage
 from analysis.shared.cache_config import normalize_staged_config
 from analysis.shared.pipeline_logging import configure_run_logging, log_event, log_exception, log_path
+from analysis.shared.resource_monitor import monitor_resources
 
 
 def _payload_path(config: dict[str, Any], stage: str) -> Path:
@@ -100,6 +101,7 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
     }
 
 
+@monitor_resources("staged_cache", log_root=Path.cwd() / "logs")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)

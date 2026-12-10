@@ -8,6 +8,7 @@ import csv
 import datetime as dt
 import json
 import math
+import os
 import pickle
 import re
 import shutil
@@ -19,6 +20,13 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional, Sequence, Tuple
 from copy import deepcopy
 import xml.etree.ElementTree as ET
+
+# Keep this standalone workflow single-CPU before NumPy/SciPy/matplotlib load.
+for _name in (
+    "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "BLIS_NUM_THREADS",
+):
+    os.environ[_name] = "1"
 
 import numpy as np
 
@@ -75,6 +83,7 @@ from poster_plotting import (
 )
 from analysis.shared.result_layout import resolve_result_layout
 from analysis.shared.cache_utils import ensure_numpy_pickle_compatibility
+from analysis.shared.resource_monitor import monitor_resources
 
 if plt is not None:
     configure_poster_matplotlib()
@@ -7903,6 +7912,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+@monitor_resources("sleep_state_across_days", log_root=ROOT_DIR / "logs")
 def main(argv: Optional[Sequence[str]] = None) -> int:
     if plt is None:
         raise RuntimeError("matplotlib is required to run this analysis")

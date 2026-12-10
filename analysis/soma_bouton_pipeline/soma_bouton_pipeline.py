@@ -125,6 +125,7 @@ from analysis.shared.classification_cache import apply_cached_visual_classificat
 from analysis.shared.progression import run_soma_bouton_progression
 from analysis.shared.plot_profiles import apply_plot_profile
 from analysis.shared.runtime_diagnostics import annotate_cache_records, finish as finish_runtime_diagnostics, snapshot as snapshot_runtime_diagnostics, summarize_stage_groups
+from analysis.shared.resource_monitor import monitor_resources
 from analysis.shared.serialization_diagnostics import SerializationCollector, set_active_collector
 from analysis.shared.shuffle_dataset import build_mask_aware_shuffle_dataset_once, build_shuffle_dataset_once, mask_aware_entry_key, validate_shuffle_preset_overrides
 from analysis.shared.pipeline_logging import (
@@ -144,7 +145,8 @@ logger = logging.getLogger(__name__)
 
 def _apply_cpu_thread_limit(thread_limit: Any = 1) -> int:
     global _CPU_THREAD_LIMIT_CONTROLLER
-    limit = max(1, int(thread_limit or 1))
+    # Pipelines are intentionally single-CPU; retain the argument for config compatibility.
+    limit = 1
     for env_var in CPU_THREAD_LIMIT_ENV_VARS:
         os.environ[env_var] = str(limit)
     if threadpool_limits is not None:
@@ -2129,11 +2131,12 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             "visual_response_rows": list(visual_response_rows),
         }
         if bool(config.get("union_rows_cache_builder")) and union_cache_path is not None:
-            union_rows_cache_elapsed_s = save_union_rows_cache(
-                union_cache_path,
-                union_rows_for_shared_output,
-                meta=union_rows_meta_payload,
-            )
+            with step_scope("shared union-row cache write", task="cache"):
+                union_rows_cache_elapsed_s = save_union_rows_cache(
+                    union_cache_path,
+                    union_rows_for_shared_output,
+                    meta=union_rows_meta_payload,
+                )
             union_rows_cache_status = "built"
         selected_state_rows = {
             family: filter_rows_by_states(rows, selected_states_by_mode)
@@ -2287,11 +2290,12 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     else:
         visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
         visual_response_day_rows = shared_visual_response_day_rows(visual_response_rows)
-        visual_response_family = run_visual_response_family(
-            visual_response_rows,
-            cohort=visual_response_cohort,
-            response_metric=visual_response_metric,
-        )
+        with step_scope("visual-response family aggregation", task="visual_response"):
+            visual_response_family = run_visual_response_family(
+                visual_response_rows,
+                cohort=visual_response_cohort,
+                response_metric=visual_response_metric,
+            )
         visual_response_family["day_rows"] = visual_response_day_rows
 
     coincidence_family_cache, coincidence_family_status = (None, "not_checked")
@@ -2311,7 +2315,8 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
         coincidence_family_results = dict(coincidence_family_cache["analysis_results"])
     else:
         coincidence_rows = _merge_reusable_family_rows(coincidence_rows, coincidence_reusable_rows)
-        coincidence_family_results = run_coincidence_family(coincidence_rows)
+        with step_scope("coincidence family aggregation", task="coincidence"):
+            coincidence_family_results = run_coincidence_family(coincidence_rows)
     coincidence_summary_rows = list(coincidence_family_results.get("summary_rows", []))
 
     movie_activity_rows = [row for row in activity_rows if str(row.get("mode") or "") == "movie"]
@@ -2355,14 +2360,16 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     activity_probability_comparison_rows = []
     day_normalized_activity_result = dict(locals().get("day_normalized_activity_result") or {})
     if activity_probability_family_enabled:
-        for mode, mode_states in selected_states_by_mode.items():
-            mode_rows = [row for row in activity_rows if str(row.get("mode") or "") == str(mode)]
-            family_result = run_activity_probability_family(mode_rows, selected_states=mode_states, shuffle_n=shuffle_n)
-            activity_probability_rows.extend(family_result.get("activity_probability_rows", []))
-            activity_probability_summary_rows.extend(family_result.get("summary_rows", []))
-            activity_probability_comparison_rows.extend(family_result.get("comparison_rows", []))
+        with step_scope("activity-probability family", task="activity_probability"):
+            for mode, mode_states in selected_states_by_mode.items():
+                mode_rows = [row for row in activity_rows if str(row.get("mode") or "") == str(mode)]
+                family_result = run_activity_probability_family(mode_rows, selected_states=mode_states, shuffle_n=shuffle_n)
+                activity_probability_rows.extend(family_result.get("activity_probability_rows", []))
+                activity_probability_summary_rows.extend(family_result.get("summary_rows", []))
+                activity_probability_comparison_rows.extend(family_result.get("comparison_rows", []))
     if day_normalized_activity_family_enabled:
-        day_normalized_activity_result = run_day_normalized_activity_family(activity_rows, shuffle_n=shuffle_n)
+        with step_scope("day-normalized activity family", task="day_normalized_activity"):
+            day_normalized_activity_result = run_day_normalized_activity_family(activity_rows, shuffle_n=shuffle_n)
     if pairwise_family_rows is None and correlation_family_enabled:
         step_message(f"ANALYSIS FAMILY correlation: {','.join(sorted(correlation_types)) or 'none'}")
         pairwise_scope_signatures = _family_scope_signatures(activity_rows)
@@ -2425,34 +2432,37 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     bouton_pairwise_summary = pairwise_correlation_summary_rows(bouton_pairwise_rows)
     coincidence_counts = dict(coincidence_family_results.get("counts", {}))
     if coincidence_family_cache is None:
-        save_family_results_cache(
-            analysis_results_cache_file,
-            "coincidence",
-            coincidence_family_results,
-            base_meta=coincidence_family_meta,
-        )
+        with step_scope("coincidence family cache write", task="cache", metadata={"family": "coincidence"}):
+            save_family_results_cache(
+                analysis_results_cache_file,
+                "coincidence",
+                coincidence_family_results,
+                base_meta=coincidence_family_meta,
+            )
     if visual_family_cache is None:
-        save_family_results_cache(
-            analysis_results_cache_file,
-            "visual_response",
-            visual_response_family,
-            base_meta=visual_family_meta,
-        )
+        with step_scope("visual-response family cache write", task="cache", metadata={"family": "visual_response"}):
+            save_family_results_cache(
+                analysis_results_cache_file,
+                "visual_response",
+                visual_response_family,
+                base_meta=visual_family_meta,
+            )
     if pairwise_family_rows is None:
-        save_family_results_cache(
-            analysis_results_cache_file,
-            "pairwise_correlation",
-            {
-                "correlation_rows": correlation_rows,
-                "population_average_rows": population_average_rows,
-                "soma_pairwise_rows": soma_pairwise_rows,
-                "bouton_pairwise_rows": bouton_pairwise_rows,
-                "correlation_summary_rows": correlation_summary,
-                "soma_pairwise_summary_rows": soma_pairwise_summary,
-                "bouton_pairwise_summary_rows": bouton_pairwise_summary,
-            },
-            base_meta=pairwise_family_meta,
-        )
+        with step_scope("pairwise-correlation family cache write", task="cache", metadata={"family": "pairwise_correlation"}):
+            save_family_results_cache(
+                analysis_results_cache_file,
+                "pairwise_correlation",
+                {
+                    "correlation_rows": correlation_rows,
+                    "population_average_rows": population_average_rows,
+                    "soma_pairwise_rows": soma_pairwise_rows,
+                    "bouton_pairwise_rows": bouton_pairwise_rows,
+                    "correlation_summary_rows": correlation_summary,
+                    "soma_pairwise_summary_rows": soma_pairwise_summary,
+                    "bouton_pairwise_summary_rows": bouton_pairwise_summary,
+                },
+                base_meta=pairwise_family_meta,
+            )
 
     activity_rows_with_cohort = _assign_visual_response_cohorts(activity_rows, visual_response_rows)
     correlation_rows_with_cohort = _assign_visual_response_cohorts(correlation_rows, visual_response_rows)
@@ -2714,7 +2724,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
                 _stage("writing csv", f"day_normalized_activity_{name}")
                 write_csv_rows(result_root / "csv" / f"day_normalized_activity_{name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
         if bool(config.get("generate_figures", True)):
-            plot_day_normalized_activity(day_normalized_activity_result, result_root / "figures")
+            plot_day_normalized_activity(day_normalized_activity_result, figure_root)
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
         write_csv_rows(result_root / "csv" / "state_activity_by_day.csv", activity_summary_rows, list(activity_summary_rows[0].keys()))
@@ -3935,7 +3945,8 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
         },
     }
     cache_started = time.perf_counter()
-    save_analysis_tables_cache(analysis_tables_cache_file, analysis_tables_payload)
+    with step_scope("analysis tables cache write", task="cache"):
+        save_analysis_tables_cache(analysis_tables_cache_file, analysis_tables_payload)
     cache_timings["analysis_tables"] = time.perf_counter() - cache_started
     analysis_tables_cache_status = "built"
     save_npz_cache(shared_shuffle_cache_file, shared_shuffle_cache)
@@ -3953,15 +3964,16 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             "mixed_model_validation": mixed_model_validation if "mixed_model_validation" in locals() else {},
         })
     cache_started = time.perf_counter()
-    save_analysis_results_cache(
-        analysis_results_cache_file,
-        {
-            "schema_version": ANALYSIS_RESULTS_CACHE_SCHEMA_VERSION,
-            "meta": analysis_results_meta,
-            "meta_hash": analysis_cache_meta_hash(analysis_results_meta),
-            "analysis_results": analysis_results_cache_payload(manifest_json),
-        },
-    )
+    with step_scope("analysis results cache write", task="cache"):
+        save_analysis_results_cache(
+            analysis_results_cache_file,
+            {
+                "schema_version": ANALYSIS_RESULTS_CACHE_SCHEMA_VERSION,
+                "meta": analysis_results_meta,
+                "meta_hash": analysis_cache_meta_hash(analysis_results_meta),
+                "analysis_results": analysis_results_cache_payload(manifest_json),
+            },
+        )
     cache_timings["analysis_results"] = time.perf_counter() - cache_started
     manifest_json["cache_summary"]["analysis_results_cache_status"] = "built"
     manifest_json["cache_summary"]["analysis_tables_cache_status"] = "built"
@@ -4102,6 +4114,7 @@ def _main_impl(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+@monitor_resources("soma_bouton", log_root=REPO_ROOT / "logs")
 def main(argv: Sequence[str] | None = None) -> int:
     args_list = list(argv) if argv is not None else __import__("sys").argv[1:]
     config_path = None

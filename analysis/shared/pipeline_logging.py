@@ -16,6 +16,8 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Mapping, Optional
 
+from .resource_monitor import record_stage_boundary
+
 
 @dataclass
 class StepFrame:
@@ -168,6 +170,7 @@ def step_scope(
     _STEP_STACK.append(frame)
     display_name = _display_name(frame.name, frame.task)
     step_message(f"START {display_name}")
+    record_stage_boundary(display_name, "start")
     status = "completed"
     error_message: Optional[str] = None
     try:
@@ -184,6 +187,7 @@ def step_scope(
     finally:
         elapsed = time.perf_counter() - frame.started_at
         _STEP_STACK.pop()
+        record_stage_boundary(display_name, status)
         record: Dict[str, Any] = {
             "pipeline": _PIPELINE,
             "comparison_preset_name": _PRESET,

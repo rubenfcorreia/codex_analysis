@@ -533,6 +533,7 @@ def run_mixed_model_family_block(
     source_cache: Optional[Dict[str, Any]] = None,
     output_dir: Optional[Any] = None,
     figure_root: Optional[Any] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     with step_scope("mixed model analysis"):
         mixed_model_results = run_mixed_model_analysis(
@@ -611,6 +612,7 @@ def run_spine_coactivity_family_block(
     figure_root: Optional[Any] = None,
     scope_keys: Optional[Sequence[str]] = None,
     reused_table_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     with step_scope("spine coactivity analysis"):
         spine_coactivity_results = run_spine_coactivity_analysis(
@@ -664,6 +666,7 @@ def run_correlation_family(
     output_dir: Optional[Any] = None,
     figure_root: Optional[Any] = None,
     scope_keys: Optional[Sequence[str]] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     experiments = cache.get("experiments", {})
     animals = cache.get("animals", {})
@@ -773,6 +776,7 @@ def run_matrix_similarity_family(
     output_dir: Optional[Any] = None,
     figure_root: Optional[Any] = None,
     scope_keys: Optional[Sequence[str]] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     experiments = cache.get("experiments", {})
     allowed_scopes = {str(value) for value in (scope_keys or [])}
@@ -965,7 +969,10 @@ def run_cached_analysis(
             day_result = run_day_normalized_activity_family(day_rows, shuffle_n=shuffle_n)
             results["day_normalized_activity"] = day_result
             if output_dir is not None and generate_family_figures:
-                plot_day_normalized_activity(day_result, Path(output_dir) / "figures")
+                plot_day_normalized_activity(
+                    day_result,
+                    Path(figure_root) if figure_root is not None else (Path(output_dir) / "figures"),
+                )
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "day_normalized_activity", results, base_meta=analysis_results_meta)
 
@@ -1024,7 +1031,7 @@ def run_cached_analysis(
             save_family_results_cache(cache_path, "state_transitions", results, base_meta=analysis_results_meta)
 
     if "mixed_model" in selected_families and not _reuse_family_cache(results, "mixed_model", cache_path, analysis_results_meta):
-        run_mixed_model_family_block(cache, results, state_comparison_states=state_comparison_states, basal_apical_states=basal_apical_states, shuffle_n=shuffle_n, mixed_model_contrast_p_source=mixed_model_contrast_p_source, source_cache=source_cache, output_dir=output_dir, figure_root=figure_root)
+        run_mixed_model_family_block(cache, results, state_comparison_states=state_comparison_states, basal_apical_states=basal_apical_states, shuffle_n=shuffle_n, mixed_model_contrast_p_source=mixed_model_contrast_p_source, source_cache=source_cache, output_dir=output_dir, figure_root=figure_root, generate_family_figures=generate_family_figures)
         results.setdefault("cache_summary", {})["mixed_model_global_aggregation"] = {
             "status": "recomputed",
             "reason": "cohort_wide_model_fit",
@@ -1046,7 +1053,7 @@ def run_cached_analysis(
         reused_rows = [row for rows in reusable.values() for row in rows]
         changed_scopes = [scope for scope in scope_signatures if scope not in reusable] if reusable else None
         results.setdefault("cache_summary", {})["spine_coactivity_scope_reuse"] = family_scope_reuse_report("spine_coactivity", scope_signatures, reusable)
-        run_spine_coactivity_family_block(cache, results, state_comparison_states=state_comparison_states, basal_apical_states=basal_apical_states, shuffle_n=shuffle_n, shared_shuffle_cache=shared_shuffle_cache, fit_spine_coactivity_mixed_model=fit_spine_coactivity_mixed_model, mixed_model_contrast_p_source=mixed_model_contrast_p_source, spine_coactivity_abs_threshold=spine_coactivity_abs_threshold, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, reused_table_rows=reused_rows)
+        run_spine_coactivity_family_block(cache, results, state_comparison_states=state_comparison_states, basal_apical_states=basal_apical_states, shuffle_n=shuffle_n, shared_shuffle_cache=shared_shuffle_cache, fit_spine_coactivity_mixed_model=fit_spine_coactivity_mixed_model, mixed_model_contrast_p_source=mixed_model_contrast_p_source, spine_coactivity_abs_threshold=spine_coactivity_abs_threshold, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, reused_table_rows=reused_rows, generate_family_figures=generate_family_figures)
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "spine_coactivity", results, base_meta=analysis_results_meta)
     if "preferred_state_concordance" in selected_families and not _reuse_family_cache(results, "preferred_state_concordance", cache_path, analysis_results_meta):
@@ -1062,7 +1069,7 @@ def run_cached_analysis(
             results["correlations"] = [row for rows in reusable.values() for row in rows]
         changed_scopes = [scope for scope in scope_signatures if scope not in reusable] if reusable else None
         results.setdefault("cache_summary", {})["correlation_scope_reuse"] = family_scope_reuse_report("correlation", scope_signatures, reusable)
-        run_correlation_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, shared_shuffle_cache=shared_shuffle_cache, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes)
+        run_correlation_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, shared_shuffle_cache=shared_shuffle_cache, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, generate_family_figures=generate_family_figures)
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "correlation", results, base_meta=analysis_results_meta)
     if "matrix_similarity" in selected_families and not _reuse_family_cache(results, "matrix_similarity", cache_path, analysis_results_meta):
@@ -1072,7 +1079,7 @@ def run_cached_analysis(
             results["matrix_similarity"] = [row for rows in reusable.values() for row in rows]
         changed_scopes = [scope for scope in scope_signatures if scope not in reusable] if reusable else None
         results.setdefault("cache_summary", {})["matrix_similarity_scope_reuse"] = family_scope_reuse_report("matrix_similarity", scope_signatures, reusable)
-        run_matrix_similarity_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes)
+        run_matrix_similarity_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, generate_family_figures=generate_family_figures)
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "matrix_similarity", results, base_meta=analysis_results_meta)
     if source_cache is not None:

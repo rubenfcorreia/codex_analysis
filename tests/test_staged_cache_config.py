@@ -17,7 +17,8 @@ def test_nested_config_preserves_legacy_keys_and_stage_flags():
     assert config["movie_expids"] == ["movie-1"]
     assert config["visual_response_metric"] == "mean"
     assert config["classification_cache_rebuild"] is True
-    assert config["cache_workers"] == 3
+    assert config["cache_workers"] == 1
+    assert config["staged_config"]["cache"]["workers"] == 1
     assert config["cache_paths"]["source"] == "results/cache/source"
     assert config["cache_paths"]["for_analysis"] == "results/cache/for_analysis"
 

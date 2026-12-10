@@ -241,8 +241,9 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
         config["rebuild_expids"] = list(cache.get("rebuild_expids") or [])
     if cache.get("validate_source_signatures") is not None:
         config["source_cache_validate"] = bool(cache["validate_source_signatures"])
-    if cache.get("workers") is not None:
-        config["cache_workers"] = int(cache["workers"])
+    # Cache stages must remain single-CPU even when config is copied from a multi-worker environment.
+    config["cache_workers"] = 1
+    cache["workers"] = 1
 
     # Keep nested settings available to new cache builders while preserving the
     # flat shape required by the established pipeline implementations.

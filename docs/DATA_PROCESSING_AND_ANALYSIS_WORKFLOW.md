@@ -244,7 +244,7 @@ The staged dendrite and soma/bouton configs use these sections:
 | `classification` | Visual metric, per-ROI active-event filters, and preferred/activity/frequency split enable flags. |
 | `shuffle` | `enabled`, `null_model`, `shuffle_n`, deterministic `seed`. |
 | `analysis` | `families_file` selects the family registry; optional `families` overrides it, with `[]` stopping the staged run before `for_analysis`. |
-| `cache` | `mode`, signature validation, removed-expID archiving, worker count. |
+| `cache` | `mode`, signature validation, removed-expID archiving, and worker count (normalized to one CPU worker). |
 | `plots` | `profile` (`full`, `analysis_only`, `poster_only`), `plots_only`, and `config_file` (normally `plot_config.json`). |
 | `comparison_presets_file` | Shared preset-library JSON. Each named preset may set `enabled` to control normal-run selection; omitted `enabled` defaults to `true`. |
 | `comparison_preset_names` | Optional explicit preset-name override. When omitted, normal runs use library presets whose `enabled` flag is true; command-line selection can still restrict the run. |
@@ -640,6 +640,25 @@ Files under `analysis/shared/`, pipeline `analysis_families/`, plotting modules,
 poster `*_common.py`, and package `__init__.py` files are imported source
 modules. They implement calculations, schemas, dispatch, and rendering and
 are normally not invoked directly.
+
+### Per-run resource telemetry
+
+Each active pipeline invocation writes independent resource artifacts under
+`logs/<pipeline>/`:
+
+- `*.resources.log` contains JSON-lines samples captured at startup, every five
+  minutes, at stage boundaries when available, and at completion or failure.
+- `*.resources.json` contains the same samples plus a run summary.
+
+Samples include process CPU percentage and CPU seconds, thread count, current and
+peak RSS, disk read/write counters, system load, available memory, swap usage,
+CPU I/O wait, and Linux pressure metrics when available. A process CPU value near
+100% means one fully occupied core; values above 100% indicate more than one
+core. High I/O wait or pressure indicates system/storage contention, while low
+available memory or swap activity indicates memory pressure.
+
+Telemetry is diagnostic only. If resource sampling fails, the pipeline continues
+and the ordinary pipeline log remains authoritative for analysis errors.
 
 ### Deprecated modules
 
