@@ -293,14 +293,18 @@ def _analysis_family_enabled(config: Mapping[str, Any], name: str, default: bool
     return default
 
 
+def load_config_mapping(cfg: Mapping[str, Any], *, base_dir: Path) -> Dict[str, Any]:
+    merged = dict(DEFAULT_CONFIG)
+    merged.update(cfg)
+    return normalize_staged_config(merged, pipeline="soma_bouton", base_dir=base_dir)
+
+
 def load_config(path: Path) -> Dict[str, Any]:
     if not path.exists():
         return normalize_staged_config(dict(DEFAULT_CONFIG), pipeline="soma_bouton")
     with path.open() as fh:
         cfg = json.load(fh)
-    merged = dict(DEFAULT_CONFIG)
-    merged.update(cfg)
-    return normalize_staged_config(merged, pipeline="soma_bouton", base_dir=path.parent)
+    return load_config_mapping(cfg, base_dir=path.parent)
 
 
 def _preset_selection_names(value: Any) -> List[str] | None:

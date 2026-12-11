@@ -24,17 +24,9 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
         config["plots_only"] = True
     if pipeline == "soma_bouton":
         from analysis.soma_bouton_pipeline import soma_bouton_pipeline as impl
-        import tempfile
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=str(config_path.parent), delete=False) as handle:
-            json.dump(config, handle, indent=2, default=str)
-            normalized_path = Path(handle.name)
-        try:
-            config = impl.load_config(normalized_path)
-            if stage == "results":
-                config["plots_only"] = True
-            return impl.run_pipeline(config)
-        finally:
-            normalized_path.unlink(missing_ok=True)
+        config = impl.load_config_mapping(config, base_dir=config_path.parent)
+        config["_config_path"] = str(config_path)
+        return impl.run_pipeline(config)
     if pipeline == "dendrites":
         from analysis.dendrites_pipeline import dendrites_pipeline as impl
         # The legacy dendrites entry point imports analysis_families as a script-local package.
@@ -43,21 +35,11 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
         module_dir = str(Path(impl.__file__).resolve().parent)
         if module_dir not in sys.path:
             sys.path.insert(0, module_dir)
-        # The dendrite CLI owns its default-merging and path validation.
-        argv = ["--config", str(config_path)]
+        # Keep CLI defaults and validation while passing the normalized config in memory.
+        argv = []
         if stage == "results":
             argv.append("--plots-only")
-        import tempfile
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as handle:
-            json.dump(config, handle, indent=2, default=str)
-            normalized_path = handle.name
-        try:
-            argv = ["--config", normalized_path]
-            if stage == "results":
-                argv.append("--plots-only")
-            status = impl.main(argv)
-        finally:
-            Path(normalized_path).unlink(missing_ok=True)
+        status = impl.main(argv, config_override=config, config_path_override=config_path)
         return {"pipeline": pipeline, "stage": stage, "exit_code": int(status or 0)}
     raise ValueError(f"Unsupported pipeline: {pipeline}")
 

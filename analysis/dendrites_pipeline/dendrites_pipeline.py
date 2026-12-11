@@ -13,9 +13,7 @@ import pickle
 import random
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
 import time
 import warnings
 import textwrap
@@ -18119,7 +18117,6 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
     shared_cache_path = resolve_repo_path(config.get("cache_path") or (base_output_dir / "analysis" / DEFAULT_CACHE_DIRNAME / DEFAULT_CACHE_NAME), REPO_ROOT)
     validate_cache_location(shared_cache_path, base_output_dir / "analysis", config, "shared source cache")
 
-    child_script = Path(__file__).resolve()
     preset_configs: Dict[str, Dict[str, Any]] = {}
     preset_state_maps = []
     for preset_name, overrides in plan.presets:
@@ -18211,21 +18208,15 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config["generate_shared_general_figures"] = generate_once
         preset_config["source_cache_validate"] = bool(config.get("source_cache_validate", True)) if generate_once else False
 
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-            temp_config_path = Path(handle.name)
-            json.dump(preset_config, handle, indent=2, sort_keys=True, default=str)
-            handle.write("\n")
-        try:
-            print(
-                f"[comparison preset] {preset_name} -> {preset_output_dir}",
-                file=sys.stderr,
-            )
-            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True)
-        finally:
-            try:
-                temp_config_path.unlink()
-            except FileNotFoundError:
-                pass
+        print(
+            f"[comparison preset] {preset_name} -> {preset_output_dir}",
+            file=sys.stderr,
+        )
+        _run_with_timer(
+            [],
+            config_override=preset_config,
+            config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
+        )
         preset_configs[preset_name] = preset_config
 
     if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only")) or bool(config.get("_comparison_preset_library_selection"))):
@@ -18235,21 +18226,15 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         final_config["generate_poster_ready_figures"] = True
         final_config["plots_only_include_supporting_figures"] = False
         final_config["generate_shared_general_figures"] = False
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-            temp_config_path = Path(handle.name)
-            json.dump(final_config, handle, indent=2, sort_keys=True, default=str)
-            handle.write("\n")
-        try:
-            print(
-                f"[comparison preset] poster readback -> {plan.reference_preset_name}",
-                file=sys.stderr,
-            )
-            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True)
-        finally:
-            try:
-                temp_config_path.unlink()
-            except FileNotFoundError:
-                pass
+        print(
+            f"[comparison preset] poster readback -> {plan.reference_preset_name}",
+            file=sys.stderr,
+        )
+        _run_with_timer(
+            [],
+            config_override=final_config,
+            config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
+        )
     return True
 
 
@@ -18383,12 +18368,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"), default="INFO")
     parser.add_argument("--quiet", action="store_true")
     return parser
-def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
+def _main_impl(
+    argv: Optional[Sequence[str]] = None,
+    *,
+    config_override: Optional[Mapping[str, Any]] = None,
+    config_path_override: Optional[Path] = None,
+) -> int:
     # Parse the config, merge overrides, then run the cache build and analysis stages.
     parser = build_arg_parser()
     args = parser.parse_args(argv)
     configure_run_logging("dendrites", log_level=args.log_level, quiet=args.quiet, log_root=REPO_ROOT / "logs")
-    file_config = load_config_file(args.config)
+    file_config = dict(config_override) if config_override is not None else load_config_file(args.config)
     cli_config = {
         "user_id": args.user_id,
         "repo_base": str(args.repo_base) if args.repo_base else None,
@@ -18433,7 +18423,7 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
         "rebuild": True if args.rebuild else None,
     }
     config = merge_cli_config(cli_config, file_config)
-    config["_config_path"] = str(args.config) if args.config else ""
+    config["_config_path"] = str(config_path_override or args.config or "")
     apply_plot_profile(config)
     if config.get("comparison_presets"):
         if run_comparison_preset_subprocesses(config):
@@ -19223,16 +19213,20 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
     else:
         info("Issues encountered: none")
     return 0
-@monitor_resources("dendrites", log_root=Path(__file__).resolve().parents[2] / "logs", enforce_affinity=True)
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def _run_with_timer(
+    argv: Optional[Sequence[str]] = None,
+    *,
+    config_override: Optional[Mapping[str, Any]] = None,
+    config_path_override: Optional[Path] = None,
+) -> int:
     args_list = list(argv) if argv is not None else sys.argv[1:]
     config_path = None
     if "--config" in args_list:
         index = args_list.index("--config")
         if index + 1 < len(args_list):
             config_path = Path(args_list[index + 1])
-    config_path = config_path or Path(__file__).with_name("pipeline_config.json")
-    file_config = load_config_file(config_path) if config_path.exists() else {}
+    config_path = config_path_override or config_path or Path(__file__).with_name("pipeline_config.json")
+    file_config = dict(config_override) if config_override is not None else (load_config_file(config_path) if config_path.exists() else {})
     preset_names = parse_list_argument(file_config.get("comparison_preset_names"))
     timer = RunTimer(
         "dendrites_pipeline",
@@ -19242,7 +19236,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         preset_names=list(preset_names or []),
     )
     try:
-        result = _main_impl(argv)
+        result = _main_impl(argv, config_override=config_override, config_path_override=config_path)
         payload = timer.finish(exit_status="completed")
         payload["scope"] = "process"
         output_root = resolve_repo_path(file_config.get("comparison_output_root") or file_config.get("output_dir") or DEFAULT_RESULTS_DIR, REPO_ROOT)
@@ -19258,6 +19252,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         write_timing_report(output_root / "run_timing.json", payload)
         attach_timing_to_outputs(output_root, payload)
         raise
+
+
+@monitor_resources("dendrites", log_root=Path(__file__).resolve().parents[2] / "logs", enforce_affinity=True)
+def main(
+    argv: Optional[Sequence[str]] = None,
+    *,
+    config_override: Optional[Mapping[str, Any]] = None,
+    config_path_override: Optional[Path] = None,
+) -> int:
+    return _run_with_timer(
+        argv,
+        config_override=config_override,
+        config_path_override=config_path_override,
+    )
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -122,17 +122,14 @@ def test_soma_preset_orchestration_shares_union_cache(monkeypatch, tmp_path):
 
 
 def test_dendrites_preset_orchestration_shares_union_cache(monkeypatch, tmp_path):
-    import json
-    import subprocess
     import analysis.dendrites_pipeline.dendrites_pipeline as pipeline
 
     captured = []
-    def fake_run(command, check):
-        config_path = Path(command[-1])
-        captured.append(json.loads(config_path.read_text()))
-        return subprocess.CompletedProcess(command, 0)
+    def fake_run(_argv, *, config_override, config_path_override=None):
+        captured.append(dict(config_override))
+        return 0
 
-    monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
+    monkeypatch.setattr(pipeline, "_run_with_timer", fake_run)
     pipeline.run_comparison_preset_subprocesses({
         "output_dir": str(tmp_path / "results"),
         "cache_path": str(tmp_path / "cache.npz"),
