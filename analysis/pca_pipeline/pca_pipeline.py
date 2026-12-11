@@ -466,7 +466,7 @@ def run_pca_pipeline(config: PCAConfig, repo_root: Path) -> Dict[str, Any]:
     return summary
 
 
-@monitor_resources("pca", log_root=Path(__file__).resolve().parents[2] / "logs")
+@monitor_resources("pca", log_root=Path(__file__).resolve().parents[2] / "logs", enforce_affinity=True)
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Exploratory same-day PCA of soma and bouton activity.")
     parser.add_argument("--config", type=Path, required=True)

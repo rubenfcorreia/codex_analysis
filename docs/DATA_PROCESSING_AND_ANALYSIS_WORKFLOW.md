@@ -650,15 +650,19 @@ Each active pipeline invocation writes independent resource artifacts under
   minutes, at stage boundaries when available, and at completion or failure.
 - `*.resources.json` contains the same samples plus a run summary.
 
-Samples include process CPU percentage and CPU seconds, thread count, current and
-peak RSS, disk read/write counters, system load, available memory, swap usage,
-CPU I/O wait, and Linux pressure metrics when available. A process CPU value near
-100% means one fully occupied core; values above 100% indicate more than one
-core. High I/O wait or pressure indicates system/storage contention, while low
-available memory or swap activity indicates memory pressure.
+Samples include aggregate pipeline CPU percentage and CPU seconds across the
+top-level process and descendants, process/thread counts, current and peak RSS,
+disk read/write counters, system load, available memory, swap usage, CPU I/O
+wait, and Linux pressure metrics when available. A pipeline CPU percentage near
+100% means the complete pipeline process tree is using one core; it is not a
+per-worker percentage. Pipeline launchers inherit a one-CPU CPU-affinity
+restriction, while the existing BLAS/OpenMP and internal worker limits remain
+enabled.
 
-Telemetry is diagnostic only. If resource sampling fails, the pipeline continues
-and the ordinary pipeline log remains authoritative for analysis errors.
+High I/O wait or pressure indicates system/storage contention, while low
+available memory or swap activity indicates memory pressure. Telemetry is
+diagnostic only: resource sampling failures do not interrupt the pipeline, and
+the ordinary pipeline log remains authoritative for analysis errors.
 
 ### Deprecated modules
 

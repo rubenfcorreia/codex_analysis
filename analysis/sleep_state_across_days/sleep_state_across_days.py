@@ -7912,7 +7912,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-@monitor_resources("sleep_state_across_days", log_root=ROOT_DIR / "logs")
+@monitor_resources("sleep_state_across_days", log_root=ROOT_DIR / "logs", enforce_affinity=True)
 def main(argv: Optional[Sequence[str]] = None) -> int:
     if plt is None:
         raise RuntimeError("matplotlib is required to run this analysis")

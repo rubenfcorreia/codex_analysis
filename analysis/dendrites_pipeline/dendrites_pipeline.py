@@ -19223,7 +19223,7 @@ def _main_impl(argv: Optional[Sequence[str]] = None) -> int:
     else:
         info("Issues encountered: none")
     return 0
-@monitor_resources("dendrites", log_root=Path(__file__).resolve().parents[2] / "logs")
+@monitor_resources("dendrites", log_root=Path(__file__).resolve().parents[2] / "logs", enforce_affinity=True)
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args_list = list(argv) if argv is not None else sys.argv[1:]
     config_path = None

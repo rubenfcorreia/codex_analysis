@@ -30,6 +30,8 @@ def test_resource_monitor_writes_independent_per_run_log_and_json(tmp_path: Path
     assert report["summary"]["sample_count"] == 3
     assert report["samples"][0]["cpu_percent"] is None
     assert report["samples"][0]["rss_bytes"] is not None
+    assert report["samples"][0]["pipeline_process_count"] >= 1
+    assert report["summary"]["max_pipeline_rss_bytes"] >= report["summary"]["max_rss_bytes"]
 
 
 def test_resource_monitor_records_shared_stage_boundaries(tmp_path: Path) -> None:
@@ -61,10 +63,43 @@ def test_resource_monitor_records_failure_without_masking_exception(tmp_path: Pa
 def test_resource_monitor_decorator_creates_one_run_artifact(tmp_path: Path) -> None:
     from analysis.shared.resource_monitor import monitor_resources
 
-    @monitor_resources("decorated_pipeline", log_root=tmp_path)
+    @monitor_resources("decorated_pipeline", log_root=tmp_path, enforce_affinity=False)
     def run() -> str:
         return "ok"
 
     assert run() == "ok"
     assert len(list((tmp_path / "decorated_pipeline").glob("*.resources.log"))) == 1
     assert len(list((tmp_path / "decorated_pipeline").glob("*.resources.json"))) == 1
+
+
+def test_nested_decorators_write_only_the_outer_run_artifact(tmp_path: Path) -> None:
+    from analysis.shared.resource_monitor import monitor_resources
+
+    @monitor_resources("inner_pipeline", log_root=tmp_path, enforce_affinity=False)
+    def inner() -> str:
+        return "ok"
+
+    @monitor_resources("outer_pipeline", log_root=tmp_path, enforce_affinity=False)
+    def outer() -> str:
+        return inner()
+
+    assert outer() == "ok"
+    assert len(list((tmp_path / "outer_pipeline").glob("*.resources.json"))) == 1
+    assert not list((tmp_path / "inner_pipeline").glob("*.resources.json"))
+
+
+def test_process_tree_usage_includes_live_child() -> None:
+    import os
+    import subprocess
+    import sys
+    import time
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])
+    try:
+        from analysis.shared.process_limits import process_tree_usage
+        time.sleep(0.1)
+        usage = process_tree_usage(os.getpid())
+        assert usage["pipeline_process_count"] >= 2
+    finally:
+        child.terminate()
+        child.wait()

@@ -101,7 +101,7 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
     }
 
 
-@monitor_resources("staged_cache", log_root=Path.cwd() / "logs")
+@monitor_resources("staged_cache", log_root=Path.cwd() / "logs", enforce_affinity=True)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)

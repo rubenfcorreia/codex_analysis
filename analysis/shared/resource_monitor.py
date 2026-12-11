@@ -12,6 +12,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, TypeVar
 
+from .process_limits import apply_process_cpu_affinity, process_tree_usage
+
 
 F = TypeVar("F", bound=Callable[..., Any])
 DEFAULT_INTERVAL_SECONDS = 300.0
@@ -170,6 +172,9 @@ class ResourceMonitor:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._owner_pid = os.getpid()
+        self._root_pid = self._owner_pid
+        self._last_pipeline_usage = process_tree_usage(self._root_pid)
 
     def __enter__(self) -> "ResourceMonitor":
         global _ACTIVE_MONITOR
@@ -211,12 +216,9 @@ class ResourceMonitor:
         now = time.time()
         monotonic_now = time.monotonic()
         elapsed = max(0.0, monotonic_now - self._started_monotonic)
-        cpu = _cpu_seconds()
+        usage = process_tree_usage(self._root_pid)
         wall_delta = max(1e-9, monotonic_now - self._last_sample_monotonic)
-        cpu_delta = (
-            (cpu["process_cpu_seconds"] + cpu["child_cpu_seconds"])
-            - (self._last_cpu["process_cpu_seconds"] + self._last_cpu["child_cpu_seconds"])
-        )
+        cpu_delta = usage["pipeline_cpu_seconds"] - self._last_pipeline_usage["pipeline_cpu_seconds"]
         cpu_percent = None
         if self._samples:
             cpu_percent = max(0.0, 100.0 * cpu_delta / wall_delta)
@@ -227,9 +229,10 @@ class ResourceMonitor:
             iowait_delta = current_cpu_stat["iowait"] - self._last_cpu_stat["iowait"]
             if total_delta > 0:
                 iowait_percent = 100.0 * iowait_delta / total_delta
-        self._last_cpu = cpu
+        self._last_pipeline_usage = usage
         self._last_cpu_stat = current_cpu_stat
         self._last_sample_monotonic = monotonic_now
+        cpu = {key: usage[key] for key in ("process_cpu_seconds", "child_cpu_seconds", "pipeline_cpu_seconds")}
 
         status_values = _proc_status()
         io_values = _proc_io()
@@ -248,6 +251,11 @@ class ResourceMonitor:
             "status": str(status),
             "cpu_percent": cpu_percent,
             **cpu,
+            "pipeline_rss_bytes": usage["pipeline_rss_bytes"],
+            "pipeline_vms_bytes": usage["pipeline_vms_bytes"],
+            "pipeline_swap_bytes": usage["pipeline_swap_bytes"],
+            "pipeline_threads": usage["pipeline_threads"],
+            "pipeline_process_count": usage["pipeline_process_count"],
             "threads": status_values.get("Threads"),
             "rss_bytes": status_values.get("VmRSS"),
             "vms_bytes": status_values.get("VmSize"),
@@ -309,8 +317,13 @@ class ResourceMonitor:
             "max_cpu_percent": max(numeric("cpu_percent"), default=None),
             "total_process_cpu_seconds": samples[-1].get("process_cpu_seconds") if samples else None,
             "total_child_cpu_seconds": samples[-1].get("child_cpu_seconds") if samples else None,
+            "total_pipeline_cpu_seconds": samples[-1].get("pipeline_cpu_seconds") if samples else None,
             "max_threads": max(numeric("threads"), default=None),
             "max_rss_bytes": max(numeric("rss_bytes"), default=None),
+            "max_pipeline_rss_bytes": max(numeric("pipeline_rss_bytes"), default=None),
+            "max_pipeline_swap_bytes": max(numeric("pipeline_swap_bytes"), default=None),
+            "max_pipeline_threads": max(numeric("pipeline_threads"), default=None),
+            "max_pipeline_process_count": max(numeric("pipeline_process_count"), default=None),
             "peak_rss_bytes": max(numeric("peak_rss_bytes"), default=None),
             "max_swap_used_bytes": max(numeric("swap_used_bytes"), default=None),
             "max_load1": max(numeric("load1"), default=None),
@@ -344,7 +357,7 @@ class ResourceMonitor:
 
 def record_stage_boundary(label: str, status: str) -> None:
     monitor = _ACTIVE_MONITOR
-    if monitor is None:
+    if monitor is None or monitor._owner_pid != os.getpid():
         return
     try:
         monitor.sample(f"stage_{status}:{label}")
@@ -352,11 +365,20 @@ def record_stage_boundary(label: str, status: str) -> None:
         pass
 
 
-def monitor_resources(pipeline: str, *, log_root: Path | str = "logs") -> Callable[[F], F]:
+def monitor_resources(
+    pipeline: str,
+    *,
+    log_root: Path | str = "logs",
+    enforce_affinity: bool = False,
+) -> Callable[[F], F]:
     """Decorate a CLI entrypoint with independent per-run telemetry files."""
     def decorate(function: F) -> F:
         @functools.wraps(function)
         def wrapped(*args: Any, **kwargs: Any) -> Any:
+            if _ACTIVE_MONITOR is not None and _ACTIVE_MONITOR._owner_pid == os.getpid():
+                return function(*args, **kwargs)
+            if enforce_affinity:
+                apply_process_cpu_affinity()
             try:
                 monitor = ResourceMonitor(pipeline, log_root=log_root)
             except Exception:
@@ -372,4 +394,5 @@ __all__ = [
     "ResourceMonitor",
     "monitor_resources",
     "record_stage_boundary",
+    "apply_process_cpu_affinity",
 ]

@@ -4114,7 +4114,7 @@ def _main_impl(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-@monitor_resources("soma_bouton", log_root=REPO_ROOT / "logs")
+@monitor_resources("soma_bouton", log_root=REPO_ROOT / "logs", enforce_affinity=True)
 def main(argv: Sequence[str] | None = None) -> int:
     args_list = list(argv) if argv is not None else __import__("sys").argv[1:]
     config_path = None

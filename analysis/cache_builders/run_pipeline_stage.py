@@ -62,7 +62,7 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
     raise ValueError(f"Unsupported pipeline: {pipeline}")
 
 
-@monitor_resources("staged_cache_stage", log_root=Path.cwd() / "logs")
+@monitor_resources("staged_cache_stage", log_root=Path.cwd() / "logs", enforce_affinity=True)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
