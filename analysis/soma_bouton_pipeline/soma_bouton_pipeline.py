@@ -52,7 +52,7 @@ from analysis.shared.branch_tree import ANALYSIS_BASES, ANALYSIS_BRANCHES, branc
 from analysis.shared.state_utils import canonical_state_label, resolve_analysis_state_selections, resolve_repo_path, safe_filename_component, state_display_color, state_display_label
 from analysis.shared.union_rows import filter_rows_by_states, load_union_rows_cache, save_union_rows_cache, union_rows_meta, union_state_labels
 from analysis.shared.roi_split import annotate_rows_with_split_group, build_roi_split_results
-from analysis.shared.analysis_families.core import ExperimentContext, build_experiment_context, experiment_summary_row, make_global_bouton_id, make_global_roi_id, make_global_soma_id, shared_time_axis
+from analysis.shared.analysis_families.core import ExperimentContext, build_experiment_context, experiment_summary_row, make_global_bouton_id, make_global_roi_id, make_global_soma_id, make_unit_id, shared_time_axis
 from analysis.shared.analysis_families.pairwise import pairwise_correlation_summary_rows
 from analysis.shared.analysis_families.mixed_model import run_family as run_mixed_model_family, run_split_family
 from analysis.shared.analysis_families.splits import SPLIT_BRANCHES, require_split_groups
@@ -118,6 +118,7 @@ from analysis.shared.analysis_cache import (
     save_analysis_results_cache,
     save_analysis_tables_cache,
 )
+from analysis.shared.cache_context import PipelineCacheContext
 from analysis.shared.cache_utils import METHODOLOGY_VERSION, array_signature, family_results_cache_path, family_scope_reuse_report, load_family_results_cache, load_reusable_family_scope_rows, load_npz_cache, save_family_results_cache, save_npz_cache, source_cache_signature
 from analysis.shared.cache_config import normalize_staged_config
 from analysis.cache_builders.incremental_soma_shuffle import load_or_build as load_or_build_soma_shuffle_incremental
@@ -336,6 +337,21 @@ def _build_soma_mask_aware_shuffle_dataset(config: Mapping[str, Any], repo_root:
                     for state, mask in masks.items():
                         mask = np.asarray(mask, dtype=bool); signature = array_signature(mask)
                         if mask.size == trace.size and np.any(mask): entries[mask_aware_entry_key(base_key, signature)] = np.asarray(trace[mask], dtype=float)
+                # Population-average correlations use the scoped population
+                # mean key rather than an individual ROI key. Include the
+                # same state-masked mean signals in the shared inventory.
+                population_key = make_unit_id(
+                    animal_id=ctx.animal_id,
+                    day_id=ctx.day_id,
+                    compartment=compartment,
+                    channel=channel,
+                    roi_id="population_mean",
+                )
+                population_trace = np.nanmean(matrix, axis=0) if matrix.size else np.empty(0, dtype=float)
+                for state, mask in masks.items():
+                    mask = np.asarray(mask, dtype=bool); signature = array_signature(mask)
+                    if mask.size == population_trace.size and np.any(mask):
+                        entries[mask_aware_entry_key(population_key, signature)] = np.asarray(population_trace[mask], dtype=float)
     path = result_root / "analysis" / "cache" / "soma_bouton_mask_aware_shuffle_dataset.h5"
     return build_mask_aware_shuffle_dataset_once(path, {"pipeline": "soma_bouton_pipeline", "states_by_mode": {k: list(v) for k, v in states_by_mode.items()}}, entries, shuffle_n=int(config.get("pairwise_correlation_shuffle_n", 100)), seed=int(config.get("correlation_shuffle_seed", 12345)), min_shift_frames=int(config.get("correlation_min_shift_frames", 1)), pipeline="soma_bouton_pipeline", log=lambda message: print(message, file=sys.stderr))
 
@@ -505,14 +521,19 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
     all_expids_by_mode = {mode: list(dict.fromkeys([*config.get(f"{mode}_expids", []), *[expid for _, overrides in plan.presets for expid in overrides.get(f"{mode}_expids", [])]])) for mode in ("movie", "sleep")}
     skip_shuffle_dataset = bool(config.get("skip_shuffle_dataset", False))
     requires_shuffle_dataset = not skip_shuffle_dataset and _requires_full_trace_shuffle_dataset(config, plan.presets)
+    shared_source_cache = None
     try:
         if not bool(config.get("plots_only")):
-            _build_soma_source_cache(
+            shared_source_cache = _build_soma_source_cache(
                 config,
                 repo_root,
                 shared_source_cache_path,
                 all_expids_by_mode,
             )
+        else:
+            shared_source_cache = load_npz_cache(shared_source_cache_path)
+            if not isinstance(shared_source_cache, dict):
+                raise TypeError(f"Expected source cache dictionary at {shared_source_cache_path}")
         if skip_shuffle_dataset:
             print("SHUFFLE DATASET: creation skipped | reason=explicit_config", file=sys.stderr)
             mask_aware_dataset_info = {"path": "", "sha256": "", "replicates": 0, "source_signature": ""}
@@ -582,13 +603,19 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
         # Branch-first plotting writes figures below this root. Keep the
         # statistical/cache root separate so plotters cannot create figures
         # under analysis/<preset>.
-        preset_config["branch_first_output_root"] = str(preset_figure_root)
+        preset_config["branch_first_output_root"] = str(preset_result_root)
         preset_config["branch_first_figures"] = True
         preset_config["figure_output_dir"] = str(preset_figure_root / "pooled" / "all")
         preset_config["generate_visual_response_entity_figures"] = preset_index == 0 and bool(config.get("generate_visual_response_entity_figures", True))
         preset_config["generate_poster_ready_figures"] = False
         _stage("comparison preset", f"{preset_name} -> {preset_result_root}")
-        manifests.append(run_pipeline(preset_config))
+        run_kwargs = {}
+        if shared_source_cache is not None:
+            run_kwargs["cache_context"] = PipelineCacheContext(
+                source_cache=shared_source_cache,
+                source_path=shared_source_cache_path,
+            )
+        manifests.append(run_pipeline(preset_config, **run_kwargs))
         preset_configs[preset_name] = preset_config
 
     if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only")) or bool(config.get("_comparison_preset_library_selection"))):
@@ -603,7 +630,13 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
         # ownership of the reference preset itself.
         final_config["comparison_output_root"] = str(base_result_root)
         _stage("comparison poster readback", f"{plan.reference_preset_name} -> {base_result_root}")
-        manifests.append(run_pipeline(final_config))
+        run_kwargs = {}
+        if shared_source_cache is not None:
+            run_kwargs["cache_context"] = PipelineCacheContext(
+                source_cache=shared_source_cache,
+                source_path=shared_source_cache_path,
+            )
+        manifests.append(run_pipeline(final_config, **run_kwargs))
     return manifests
 
 
@@ -1283,6 +1316,9 @@ def _comparison_figure_root(config: Mapping[str, Any], repo_root: Path, result_r
     top-level `figures/` tree that mirrors the same content.
     """
 
+    configured = config.get("figure_output_dir")
+    if configured:
+        return resolve_repo_path(configured, repo_root)
     branch_root_value = config.get("branch_first_output_root")
     return comparison_leaf_root(
         result_root,
@@ -1511,7 +1547,7 @@ def run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any]
         raise
 
 
-def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
+def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheContext | None = None) -> Dict[str, Any]:
     configured_repo_root = config.get("repo_root") or config.get("repo_base")
     repo_root = resolve_repo_path(configured_repo_root, resolve_repo_root(Path(__file__))) if configured_repo_root else resolve_repo_root(Path(__file__))
     pipeline_started = time.perf_counter()
@@ -1523,14 +1559,25 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     branch_root_config = config.get("branch_first_output_root")
     if branch_root_config:
         branch_root_path = resolve_repo_path(branch_root_config, repo_root)
-        canonical_figure_root = branch_root_path if branch_root_path.name == "figures" else branch_root_path.parent
+        if branch_root_path.name == "figures":
+            canonical_figure_root = branch_root_path
+        elif config.get("figure_output_dir"):
+            configured_figure_root = resolve_repo_path(config["figure_output_dir"], repo_root)
+            figure_parts = configured_figure_root.parts
+            try:
+                figures_index = figure_parts.index("figures")
+            except ValueError:
+                canonical_figure_root = configured_figure_root.parent
+            else:
+                canonical_figure_root = Path(*figure_parts[: figures_index + 1])
+        else:
+            canonical_figure_root = branch_root_path.parent
     else:
         canonical_figure_root = layout.run_root / "figures"
     runtime_diagnostics_start = snapshot_runtime_diagnostics(result_root)
     preset_name = str(config.get("comparison_preset_name") or "default")
     if config.get("branch_first_figures"):
-        # Comparison presets always use their canonical flat pooled leaf; a
-        # legacy top-level figure_output_dir must not override that contract.
+        # Comparison presets use the explicit canonical pooled figure leaf.
         figure_root = _comparison_figure_root(config, repo_root, result_root)
     else:
         figure_root = resolve_repo_path(config["figure_output_dir"], repo_root) if config.get("figure_output_dir") else layout.figure_root
@@ -1704,7 +1751,9 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     coincidence_example_top_n = int(config.get("coincidence_example_top_n", DEFAULT_CONFIG["coincidence_example_top_n"]))
     coincidence_example_max_total = int(config.get("coincidence_example_max_total", DEFAULT_CONFIG["coincidence_example_max_total"]))
     source_cache_payload: Dict[str, Any] = {}
-    if source_cache_file.exists():
+    if cache_context is not None:
+        source_cache_payload = dict(cache_context.source_cache)
+    elif source_cache_file.exists():
         try:
             loaded_source_cache = load_npz_cache(source_cache_file)
             if isinstance(loaded_source_cache, dict):
@@ -4010,7 +4059,7 @@ def _run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
     return manifest
 
 
-def run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
+def run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheContext | None = None) -> Dict[str, Any]:
     """Run one soma preset with isolated task timing and report metadata."""
     preset_name = str(config.get("comparison_preset_name") or "default")
     cpu_thread_limit = _apply_cpu_thread_limit(config.get("cpu_thread_limit", 1))
@@ -4027,7 +4076,7 @@ def run_pipeline(config: Mapping[str, Any]) -> Dict[str, Any]:
             task="soma_bouton_pipeline",
             metadata={"comparison_preset_name": preset_name},
         ):
-            manifest = _run_pipeline(config)
+            manifest = _run_pipeline(config, cache_context=cache_context)
     finally:
         set_active_collector(None)
 

@@ -87,7 +87,17 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
             "initial_analysis_cache_path": str(initial_path),
         },
     ))
-    results_result = run_cache_stage("results", lambda: run_stage(pipeline, "results", config_path))
+    results_result = run_cache_stage("results", lambda: run_stage(
+        pipeline,
+        "results",
+        config_path,
+        overrides={
+            "cache_path": str(source_path),
+            "classification_cache_path": str(classification_path),
+            "processed_cache_path": str(processed_path),
+            "initial_analysis_cache_path": str(initial_path),
+        },
+    ))
     return {
         "pipeline": pipeline,
         "stages": {

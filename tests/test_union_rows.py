@@ -99,7 +99,7 @@ def test_soma_preset_orchestration_shares_union_cache(monkeypatch, tmp_path):
 
     captured = []
     monkeypatch.setattr(pipeline, "resolve_analysis_state_selections", lambda config, mode: list(config.get("state_comparison_states", [])))
-    monkeypatch.setattr(pipeline, "run_pipeline", lambda config: captured.append(dict(config)) or {"ok": True})
+    monkeypatch.setattr(pipeline, "run_pipeline", lambda config, **kwargs: captured.append(dict(config)) or {"ok": True})
     pipeline.run_comparison_preset_runs({
         "result_root": str(tmp_path / "results"),
         "cache_root": str(tmp_path / "cache"),
@@ -125,7 +125,7 @@ def test_dendrites_preset_orchestration_shares_union_cache(monkeypatch, tmp_path
     import analysis.dendrites_pipeline.dendrites_pipeline as pipeline
 
     captured = []
-    def fake_run(_argv, *, config_override, config_path_override=None):
+    def fake_run(_argv, *, config_override, config_path_override=None, **kwargs):
         captured.append(dict(config_override))
         return 0
 

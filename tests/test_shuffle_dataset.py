@@ -3,7 +3,31 @@ from pathlib import Path
 import numpy as np
 
 from analysis.shared.analysis_families.correlation import correlation_analysis_for_batch
-from analysis.shared.shuffle_dataset import ShuffleDataset, build_shuffle_dataset_once
+from analysis.shared.shuffle_dataset import MaskAwareShuffleDataset, ShuffleDataset, build_mask_aware_shuffle_dataset_once, build_shuffle_dataset_once
+
+
+def test_incomplete_mask_aware_dataset_is_rebuilt(tmp_path: Path):
+    path = tmp_path / "mask_aware.h5"
+    entries = {"left|mask=state": np.arange(12.0), "right|mask=state": np.arange(12.0) + 1}
+    first = build_mask_aware_shuffle_dataset_once(
+        path, {"source": "x"}, entries, shuffle_n=4, seed=7,
+        pipeline="test", log=lambda _: None,
+    )
+    import h5py
+    from analysis.shared.shuffle_dataset import _mask_entry_id
+    with h5py.File(path, "a") as handle:
+        del handle["entries"][_mask_entry_id("right|mask=state")]
+    rebuilt = build_mask_aware_shuffle_dataset_once(
+        path, {"source": "x"}, entries, shuffle_n=4, seed=7,
+        pipeline="test", log=lambda _: None,
+    )
+    assert first["status"] == "built"
+    assert rebuilt["status"] == "built"
+    dataset = MaskAwareShuffleDataset(path)
+    try:
+        assert dataset.read_signal("right|mask=state").shape == (4, 12)
+    finally:
+        dataset.close()
 
 
 def test_persisted_shuffle_dataset_has_independent_reproducible_replicates(tmp_path: Path):

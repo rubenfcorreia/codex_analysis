@@ -58,6 +58,7 @@ from analysis.shared.pipeline_logging import (
 from analysis.shared.result_layout import resolve_result_layout
 from analysis.shared.state_utils import resolve_repo_path
 from analysis.shared.observation import observation_compartment
+from analysis.shared.cache_context import PipelineCacheContext
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
 from analysis.cache_builders.incremental_shuffle import reuse_compatible_entries
 from analysis.shared.cache_config import normalize_staged_config
@@ -77,7 +78,7 @@ from analysis.shared.plots.dff_heatmaps import records_from_dendrite_cache, rend
 from analysis.shared.plots.dendrite_plot_support import plot_state_summary_compartment_comparison_figure as _shared_plot_state_summary_compartment_comparison_figure
 from analysis.shared.plots.dendrite_plot_support import plot_spine_coactivity_state_colored_distribution_figure as _shared_plot_spine_coactivity_state_colored_distribution_figure
 from analysis.shared.analysis_families.coincidence import annotate_spine_event_info as shared_annotate_spine_event_info
-from analysis.shared.analysis_families.splits import require_split_groups, scope_split_rows
+from analysis.shared.analysis_families.splits import SPLIT_BRANCHES, require_split_groups, scope_split_rows
 from analysis.dendrites_pipeline.analysis_families.shared_metrics import (
     DEFAULT_EVENT_DETECTION_METHOD,
     DEFAULT_VISUAL_RESPONSE_METRIC,
@@ -9819,6 +9820,7 @@ def analysis_day_cache_meta(
     analysis_tables: Optional[Dict[str, Any]] = None,
     *,
     analysis_unit: str = "day",
+    active_roi_filter: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     source_config = dict(source_cache.get("config", {}))
     return {
@@ -9826,6 +9828,7 @@ def analysis_day_cache_meta(
         "analysis_unit": str(analysis_unit),
         "source_config_hash": str(source_cache.get("config_hash", "")),
         "source_signature": source_cache_signature(source_cache),
+        "active_roi_filter_hash": stable_hash(active_roi_filter or {}),
         "analysis_config_hash": stable_hash({**source_config, "analysis_unit": str(analysis_unit)}),
     }
 
@@ -16302,6 +16305,16 @@ def write_analysis_outputs(
                 leaf_roi_split = leaf_results.get("roi_split", {})
                 if not isinstance(leaf_roi_split, dict):
                     leaf_roi_split = {}
+                if branch_name in SPLIT_BRANCHES:
+                    try:
+                        require_split_groups(
+                            leaf_roi_split.get("subject_state_rows", []),
+                            branch=branch_name,
+                            basis=basis_name,
+                        )
+                    except ValueError as exc:
+                        eprint(f"[ALERT] Skipping unavailable split leaf {branch_name}/{basis_name}: {exc}")
+                        continue
                 leaf_split_mixed_model = {}
                 try:
                     leaf_split_mixed_model = run_split_family(
@@ -18216,6 +18229,10 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
             [],
             config_override=preset_config,
             config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
+            cache_context=PipelineCacheContext(
+                source_cache=dendrite_source_cache,
+                source_path=shared_cache_path,
+            ),
         )
         preset_configs[preset_name] = preset_config
 
@@ -18234,6 +18251,10 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
             [],
             config_override=final_config,
             config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
+            cache_context=PipelineCacheContext(
+                source_cache=dendrite_source_cache,
+                source_path=shared_cache_path,
+            ),
         )
     return True
 
@@ -18373,6 +18394,7 @@ def _main_impl(
     *,
     config_override: Optional[Mapping[str, Any]] = None,
     config_path_override: Optional[Path] = None,
+    cache_context: Optional[PipelineCacheContext] = None,
 ) -> int:
     # Parse the config, merge overrides, then run the cache build and analysis stages.
     parser = build_arg_parser()
@@ -18556,7 +18578,9 @@ def _main_impl(
     
     # Build or reuse the cache first; every later output comes from this normalized data structure.
     with step_scope("cache load or rebuild"):
-        if plots_only:
+        if cache_context is not None:
+            source_cache = dict(cache_context.source_cache)
+        elif plots_only:
             if not cache_path.exists():
                 raise SystemExit(f"plots_only requires an existing cache file at {cache_path}")
             try:
@@ -18583,14 +18607,18 @@ def _main_impl(
     if config.get("demo_truth") and not plots_only:
         source_cache["demo_truth"] = config["demo_truth"]
         save_npz_cache(cache_path, source_cache)
-    source_cache = _active_roi_filter_cache_view(source_cache, config.get("active_roi_filter"))
+    if cache_context is None:
+        source_cache = _active_roi_filter_cache_view(source_cache, config.get("active_roi_filter"))
     with step_scope("analysis-table cache load"):
         analysis_tables_cache = load_analysis_tables_cache(analysis_tables_cache_file, rebuild=analysis_tables_rebuild)
     analysis_tables = analysis_tables_cache.get("analysis_tables", {}) if isinstance(analysis_tables_cache, dict) else None
     analysis_cache_file = analysis_day_cache_path(cache_path)
-    analysis_cache_expected_meta = analysis_day_cache_meta(source_cache, analysis_tables, analysis_unit="day")
+    analysis_cache_expected_meta = analysis_day_cache_meta(
+        source_cache, analysis_tables, analysis_unit="day",
+        active_roi_filter=config.get("active_roi_filter"),
+    )
     analysis_meta_ignore_keys = ("analysis_tables_signature",)
-    analysis_cache_rebuild = bool(rebuild or source_cache_rebuild or analysis_tables_rebuild or config.get("active_roi_filter"))
+    analysis_cache_rebuild = bool(rebuild or source_cache_rebuild or analysis_tables_rebuild)
     with step_scope("day-level cache construction"):
         analysis_cache_payload, analysis_cache_status = load_analysis_day_cache(
             analysis_cache_file,
@@ -19218,6 +19246,7 @@ def _run_with_timer(
     *,
     config_override: Optional[Mapping[str, Any]] = None,
     config_path_override: Optional[Path] = None,
+    cache_context: Optional[PipelineCacheContext] = None,
 ) -> int:
     args_list = list(argv) if argv is not None else sys.argv[1:]
     config_path = None
@@ -19236,7 +19265,10 @@ def _run_with_timer(
         preset_names=list(preset_names or []),
     )
     try:
-        result = _main_impl(argv, config_override=config_override, config_path_override=config_path)
+        result = _main_impl(
+            argv, config_override=config_override, config_path_override=config_path,
+            cache_context=cache_context,
+        )
         payload = timer.finish(exit_status="completed")
         payload["scope"] = "process"
         output_root = resolve_repo_path(file_config.get("comparison_output_root") or file_config.get("output_dir") or DEFAULT_RESULTS_DIR, REPO_ROOT)

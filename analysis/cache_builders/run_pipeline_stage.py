@@ -26,6 +26,9 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
         from analysis.soma_bouton_pipeline import soma_bouton_pipeline as impl
         config = impl.load_config_mapping(config, base_dir=config_path.parent)
         config["_config_path"] = str(config_path)
+        if config.get("comparison_presets"):
+            manifests = impl.run_comparison_preset_runs(config)
+            return {"pipeline": pipeline, "stage": stage, "preset_manifests": manifests}
         return impl.run_pipeline(config)
     if pipeline == "dendrites":
         from analysis.dendrites_pipeline import dendrites_pipeline as impl

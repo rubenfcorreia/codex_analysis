@@ -49,9 +49,9 @@
   },
   "comparison_presets_file": "../comparison_presets.json",
   "paths": {
-    "output_root": "results/soma_bouton_pipeline",
-    "cache_root": "results/soma_bouton_pipeline/cache",
-    "figure_root": "results/soma_bouton_pipeline/figures"
+    "output_root": "/home/rubencorreia/code/codex_analysis/results/soma_bouton_pipeline",
+    "cache_root": "/home/rubencorreia/code/codex_analysis/results/soma_bouton_pipeline/analysis/cache",
+    "figure_root": "/home/rubencorreia/code/codex_analysis/results/soma_bouton_pipeline/figures"
   },
   "source": {
     "soma_channel": 1,

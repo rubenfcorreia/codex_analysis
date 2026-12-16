@@ -324,9 +324,20 @@ def build_mask_aware_shuffle_dataset_once(path: Path | str, metadata: Mapping[st
         try:
             import h5py
             with h5py.File(target, "r") as h:
-                if h.attrs.get("meta_hash", "") == meta_hash and int(h.attrs.get("schema_version", -1)) == MASK_AWARE_SCHEMA_VERSION and str(h.attrs.get("complete", "false")).lower() == "true":
+                metadata_matches = (
+                    h.attrs.get("meta_hash", "") == meta_hash
+                    and int(h.attrs.get("schema_version", -1)) == MASK_AWARE_SCHEMA_VERSION
+                    and str(h.attrs.get("complete", "false")).lower() == "true"
+                )
+                entries_group = h.get("entries")
+                entries_complete = entries_group is not None and all(
+                    _mask_entry_id(key) in entries_group for key in canonical
+                )
+                if metadata_matches and entries_complete:
                     log(f"MASK-AWARE DATASET: reuse complete | status=reused | path={target} | entries={len(canonical)}")
                     return {"path": str(target), "status": "reused", "entries": len(canonical), "meta_hash": meta_hash}
+                if metadata_matches and not entries_complete:
+                    log("MASK-AWARE DATASET: validation failure | reason=missing_entries | action=rebuild")
         except (OSError, ValueError):
             log("MASK-AWARE DATASET: validation failure | reason=stale_or_incompatible | action=rebuild")
     else:

@@ -88,7 +88,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
             preset_config.pop("enabled", None)
         config["comparison_presets"] = preset_definitions
         config["comparison_presets_file"] = str(preset_path)
-        explicit_names = "comparison_preset_names" in config or "enabled_comparison_presets" in config
+        explicit_names = (config.get("comparison_preset_names") is not None) or (config.get("enabled_comparison_presets") is not None)
         enabled = config.get("comparison_preset_names")
         if enabled is None:
             enabled = config.get("enabled_comparison_presets")
@@ -148,6 +148,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
     _put_if_present(config, paths, "output_dir", "output_root")
     _put_if_present(config, paths, "figure_output_dir", "figure_root")
     _put_if_present(config, paths, "analysis_output_dir", "analysis_root")
+    _put_if_present(config, paths, "cache_root")
     _put_if_present(config, source, "repo_base")
     _put_if_present(config, source, "channel")
     _put_if_present(config, source, "soma_channel")

@@ -511,6 +511,7 @@ def run_direct_trial_type_family(
     figure_root: Optional[Any] = None,
     scope_keys: Optional[Sequence[str]] = None,
     reused_table_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    generate_family_figures: bool = True,
 ) -> None:
     roi_split = results.get("roi_split", {})
     split_membership_rows = roi_split.get("membership_rows", []) if isinstance(roi_split, dict) else []
@@ -1044,7 +1045,7 @@ def run_cached_analysis(
         reused_rows = [row for rows in reusable.values() for row in rows]
         changed_scopes = [scope for scope in scope_signatures if scope not in reusable] if reusable else None
         results.setdefault("cache_summary", {})["direct_trial_type_comparison_scope_reuse"] = family_scope_reuse_report("direct_trial_type_comparison", scope_signatures, reusable)
-        run_direct_trial_type_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, reused_table_rows=reused_rows)
+        run_direct_trial_type_family(cache, results, state_comparison_states=state_comparison_states, shuffle_n=shuffle_n, output_dir=output_dir, figure_root=figure_root, scope_keys=changed_scopes, reused_table_rows=reused_rows, generate_family_figures=generate_family_figures)
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "direct_trial_type_comparison", results, base_meta=analysis_results_meta)
     if "spine_coactivity" in selected_families and not _reuse_family_cache(results, "spine_coactivity", cache_path, analysis_results_meta):
