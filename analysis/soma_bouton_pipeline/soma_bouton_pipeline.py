@@ -52,7 +52,7 @@ from analysis.shared.branch_tree import ANALYSIS_BASES, ANALYSIS_BRANCHES, branc
 from analysis.shared.state_utils import canonical_state_label, resolve_analysis_state_selections, resolve_repo_path, safe_filename_component, state_display_color, state_display_label
 from analysis.shared.union_rows import filter_rows_by_states, load_union_rows_cache, save_union_rows_cache, union_rows_meta, union_state_labels
 from analysis.shared.roi_split import annotate_rows_with_split_group, build_roi_split_results
-from analysis.shared.analysis_families.core import ExperimentContext, build_experiment_context, experiment_summary_row, make_global_bouton_id, make_global_roi_id, make_global_soma_id, make_unit_id, shared_time_axis
+from analysis.shared.analysis_families.core import ExperimentContext, build_experiment_context, experiment_summary_row, make_global_bouton_id, make_global_roi_id, make_global_soma_id, shared_time_axis
 from analysis.shared.analysis_families.pairwise import pairwise_correlation_summary_rows
 from analysis.shared.analysis_families.mixed_model import run_family as run_mixed_model_family, run_split_family
 from analysis.shared.analysis_families.splits import SPLIT_BRANCHES, require_split_groups
@@ -340,13 +340,7 @@ def _build_soma_mask_aware_shuffle_dataset(config: Mapping[str, Any], repo_root:
                 # Population-average correlations use the scoped population
                 # mean key rather than an individual ROI key. Include the
                 # same state-masked mean signals in the shared inventory.
-                population_key = make_unit_id(
-                    animal_id=ctx.animal_id,
-                    day_id=ctx.day_id,
-                    compartment=compartment,
-                    channel=channel,
-                    roi_id="population_mean",
-                )
+                population_key = f"{ctx.day_id}|{compartment}|population_mean"
                 population_trace = np.nanmean(matrix, axis=0) if matrix.size else np.empty(0, dtype=float)
                 for state, mask in masks.items():
                     mask = np.asarray(mask, dtype=bool); signature = array_signature(mask)
