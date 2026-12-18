@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Mapping, Sequence
 
 import numpy as np
 
-from analysis.shared.analysis_families.common_helpers import independent_comparison, paired_comparison
+from analysis.shared.analysis_families.common_helpers import independent_comparison, paired_comparison, row_compartments, row_entity_id
 from analysis.shared.state_utils import canonical_state_label
 
 
@@ -69,14 +69,14 @@ def activity_probability_comparison_rows(
 ) -> List[Dict[str, Any]]:
     selected = [canonical_state_label(state) for state in selected_states if canonical_state_label(state)]
     comparisons: List[Dict[str, Any]] = []
-    for compartment in ("all", "soma", "bouton"):
+    for compartment in row_compartments(rows):
         values: Dict[str, Dict[str, List[float]]] = {state: {} for state in selected}
         for row in rows:
             state = canonical_state_label(row.get("state"))
             row_compartment = str(row.get("compartment") or "").strip().lower()
             if state not in values or (compartment != "all" and row_compartment != compartment):
                 continue
-            unit = str(row.get("unit_id") or row.get("roi_key") or row.get("roi_id") or "").strip()
+            unit = row_entity_id(row)
             day = str(row.get("day_id") or row.get("expid") or "").strip()
             if not unit or not day:
                 continue

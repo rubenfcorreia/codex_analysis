@@ -8,13 +8,14 @@ import numpy as np
 
 from scipy import stats
 from analysis.shared.roi_split import annotate_rows_with_split_group
+from analysis.shared.analysis_families.common_helpers import row_compartments
 from analysis.shared.state_utils import canonical_state_label
 
 MIXED_MODEL_PREFLIGHT_SCHEMA_VERSION = 1
 MIXED_MODEL_CONDITION_WARNING = 1.0e10
 
 
-def _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_formula):
+def _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_formula, *, group_key="animal_key", group_label="animal"):
     result = {
         "schema_version": MIXED_MODEL_PREFLIGHT_SCHEMA_VERSION,
         "status": "eligible",
@@ -26,7 +27,9 @@ def _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_form
         "n_animals": int(frame["animal_key"].nunique()) if len(frame) else 0,
         "n_days": int(frame["day_key"].nunique()) if len(frame) else 0,
         "n_units": int(frame["unit_key"].nunique()) if len(frame) else 0,
+        "random_intercept_group": group_label,
         "observations_per_animal": {},
+        "observations_per_random_intercept_group": {},
         "state_levels": list(state_levels),
         "contrast_status": [],
         "variance_components": list(vc_formula),
@@ -36,14 +39,16 @@ def _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_form
         result["status"] = "all_missing"
         result["reasons"].append("no finite response observations")
         return result
-    counts = frame.groupby("animal_key", dropna=False).size().to_dict()
-    result["observations_per_animal"] = {str(key): int(value) for key, value in counts.items()}
+    counts = frame.groupby(group_key, dropna=False).size().to_dict()
+    animal_counts = frame.groupby("animal_key", dropna=False).size().to_dict()
+    result["observations_per_animal"] = {str(key): int(value) for key, value in animal_counts.items()}
+    result["observations_per_random_intercept_group"] = {str(key): int(value) for key, value in counts.items()}
     if len(frame) < 4:
         result["status"] = "insufficient_data"
         result["reasons"].append("fewer than four finite observations")
     elif len(counts) < 2 or all(int(value) < 2 for value in counts.values()):
         result["status"] = "insufficient_groups"
-        result["reasons"].append("random-intercept groups lack replicated observations")
+        result["reasons"].append(f"{group_label} random-intercept groups lack replicated observations")
     elif len(state_levels) < 2:
         result["status"] = "single_level_factor"
         result["reasons"].append("state has fewer than two observed levels")
@@ -110,7 +115,7 @@ def run_mixed_model_family(
         item["state"] = str(item.get("state") or "missing")
         item["animal_key"] = str(item.get("animal_id") or item.get("day_id") or "missing_animal")
         item["day_key"] = str(item.get("day_id") or item.get("expid") or "missing_day")
-        item["unit_key"] = str(item.get("unit_id") or item.get("subject_id") or item.get("roi_key") or item["day_key"])
+        item["unit_key"] = str(item.get("unit_id") or item.get("subject_id") or item.get("global_soma_id") or item.get("global_bouton_id") or item.get("global_dendrite_id") or item.get("global_spine_id") or item.get("roi_key") or item["day_key"])
         item["visual_response_cohort"] = str(item.get("visual_response_cohort") or "nonresponsive")
         item["split_group"] = str(item.get("split_group") or "missing")
         item["compartment"] = str(item.get("compartment") or "all")
@@ -132,8 +137,16 @@ def run_mixed_model_family(
         formula_terms.append("C(compartment)")
         formula_terms.append("C(state):C(compartment)")
     formula = "response ~ " + " + ".join(formula_terms)
-    vc_formula = {"day": "0 + C(day_key)", "unit": "0 + C(unit_key)"}
-    preflight = _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_formula)
+    if frame["animal_key"].nunique() >= 2:
+        group_key = "animal_key"
+        group_label = "animal"
+        vc_formula = {"day": "0 + C(day_key)", "unit": "0 + C(unit_key)"}
+    else:
+        group_key = "day_key"
+        group_label = "experiment_day"
+        vc_formula = {"unit": "0 + C(unit_key)"}
+    frame["model_group_key"] = frame[group_key]
+    preflight = _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_formula, group_key="model_group_key", group_label=group_label)
     if preflight["status"] in {"insufficient_data", "insufficient_groups", "single_level_factor", "rank_deficient", "all_missing"}:
         return {"summary_rows": [], "state_summary_rows": [], "contrast_rows": [], "design": {"preflight": preflight}, "equation": formula, "tested_terms": [], "tested_contrasts": [], "validation_rows": [], "p_value_source": effective_source, "p_value_source_requested": requested_source, "fit": {"converged": False, "fit_method": "preflight_skipped", "preflight_status": preflight["status"], "error": "; ".join(preflight["reasons"])}}
     fit = None
@@ -141,7 +154,7 @@ def run_mixed_model_family(
     fit_error = None
     warning_messages = []
     try:
-        model = MixedLM.from_formula(formula, groups="animal_key", re_formula="1", vc_formula=vc_formula, data=frame)
+        model = MixedLM.from_formula(formula, groups="model_group_key", re_formula="1", vc_formula=vc_formula, data=frame)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             fit = model.fit(reml=False, method="lbfgs", maxiter=300, disp=False)
@@ -160,7 +173,7 @@ def run_mixed_model_family(
         # reverting to an independent test.
         try:
             fit_method = "lbfgs_unit_fallback"
-            model = MixedLM.from_formula(formula, groups="animal_key", re_formula="1", vc_formula={"unit": "0 + C(unit_key)"}, data=frame)
+            model = MixedLM.from_formula(formula, groups="model_group_key", re_formula="1", vc_formula={"unit": "0 + C(unit_key)"}, data=frame)
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 fit = model.fit(reml=False, method="lbfgs", maxiter=300, disp=False)
@@ -299,8 +312,6 @@ def _mixed_model_table_from_rows(rows: Sequence[Mapping[str, Any]], compartment:
     compartment_filter = str(compartment or "").strip().lower() or None
     for row in rows:
         row_compartment = str(row.get("compartment") or "").strip().lower()
-        if row_compartment not in {"soma", "bouton"}:
-            continue
         if compartment_filter is not None and row_compartment != compartment_filter:
             continue
         roi_id = row.get("roi_id")
@@ -308,10 +319,12 @@ def _mixed_model_table_from_rows(rows: Sequence[Mapping[str, Any]], compartment:
             roi_id = row.get(f"{row_compartment}_id")
         if roi_id is None or str(roi_id).strip() == "":
             roi_id = row.get("roi_index")
-        if row_compartment == "soma":
-            unit_id = str(row.get("global_soma_id") or "").strip()
-        else:
-            unit_id = str(row.get("global_bouton_id") or "").strip()
+        unit_id = ""
+        for unit_column in ("unit_id", "global_soma_id", "global_bouton_id", "global_dendrite_id", "global_spine_id"):
+            candidate = str(row.get(unit_column) or "").strip()
+            if candidate:
+                unit_id = candidate
+                break
         if not unit_id:
             continue
         table_rows.append({
@@ -333,7 +346,7 @@ def _mixed_model_table_from_rows(rows: Sequence[Mapping[str, Any]], compartment:
             "global_bouton_id": row.get("global_bouton_id"),
             "roi_key": row.get("roi_key") or unit_id,
             "roi_index": row.get("roi_index"),
-            "visual_response_cohort": str(row.get("cohort") or "nonresponsive"),
+            "visual_response_cohort": str(row.get("visual_response_cohort") or row.get("cohort") or "nonresponsive"),
             "mean_activity": float(row.get("mean", float("nan"))),
             "event_frequency_per_min": float(row.get("event_frequency_per_min", float("nan"))),
         })
@@ -499,9 +512,7 @@ def run_family(
     vc_level_keys: Sequence[str] | None = ("unit_id",),
 ) -> Dict[str, Any]:
     del basal_apical_states
-    compartments = [compartment for compartment in ("soma", "bouton") if any(str(row.get("compartment") or "").strip().lower() == compartment for row in activity_rows)]
-    if not compartments:
-        compartments = ["all"]
+    compartments = row_compartments(activity_rows, include_all=False) or ["all"]
     state_order = [state for state in state_comparison_states if state]
     if not state_order:
         state_order = sorted({str(row.get("state") or "") for row in activity_rows if row.get("state")})

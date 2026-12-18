@@ -3197,16 +3197,15 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             blank_dir = ensure_dir(compartment_root / "blank_movie_states")
             paired_dir = ensure_dir(compartment_root / "paired_state_summary")
             compartment_visual_rows = [row for row in visual_response_rows if str(row.get("compartment") or "") == compartment]
-            if not compartment_visual_rows:
-                continue
-            visual_path = write_visual_response_poster_figure(
-                output_dir=visual_dir,
-                entity_label=compartment,
-                visual_response_rows=compartment_visual_rows,
-                output_stem=f"{compartment}_visual_response_poster_ready",
-            )
-            if visual_path:
-                poster_ready_figures.append(str(visual_path))
+            if compartment_visual_rows:
+                visual_path = write_visual_response_poster_figure(
+                    output_dir=visual_dir,
+                    entity_label=compartment,
+                    visual_response_rows=compartment_visual_rows,
+                    output_stem=f"{compartment}_visual_response_poster_ready",
+                )
+                if visual_path:
+                    poster_ready_figures.append(str(visual_path))
             responsive_rows = [row for row in cohort_activity_rows.get("responsive", []) if str(row.get("compartment") or "") == compartment]
             nonresponsive_rows = [row for row in cohort_activity_rows.get("nonresponsive", []) if str(row.get("compartment") or "") == compartment]
             responsive_values = _state_values_from_rows(responsive_rows)

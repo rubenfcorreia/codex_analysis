@@ -184,7 +184,7 @@ def _roi_subject_id(row: Mapping[str, Any]) -> str:
     unit_id = row.get("unit_id")
     if unit_id is not None and str(unit_id).strip():
         return str(unit_id)
-    for key in ("global_soma_id", "global_bouton_id", "roi_key"):
+    for key in ("global_soma_id", "global_bouton_id", "global_dendrite_id", "global_spine_id", "roi_key"):
         value = row.get(key)
         if value is not None and str(value).strip():
             return str(value)
@@ -192,7 +192,7 @@ def _roi_subject_id(row: Mapping[str, Any]) -> str:
     if roi_id is not None and str(roi_id).strip():
         return str(roi_id)
     compartment = str(row.get("compartment") or "").strip().lower()
-    compartment_id = row.get(f"{compartment}_id") if compartment in {"soma", "bouton"} else None
+    compartment_id = row.get(f"{compartment}_id") if compartment else None
     if compartment_id is not None and str(compartment_id).strip():
         return str(compartment_id)
     roi_index = row.get("roi_index")

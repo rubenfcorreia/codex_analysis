@@ -774,7 +774,7 @@ def _forest_panel(ax: plt.Axes, rows: Sequence[Mapping[str, Any]], *, title: str
         return
     y_positions = np.arange(len(ordered))[::-1]
     estimates = []
-    bounds = [0.0]
+    bounds = []
     for row in ordered:
         est = row.get("estimate")
         se = row.get("se")

@@ -19,6 +19,24 @@ ZEBRA_PREFIX = r"D:\bonsai_resources\all_movie_clips_bv_sets\007\02"
 LOCOMOTION_THRESHOLD_FRACTION = 3.0
 
 
+def row_entity_id(row: Mapping[str, Any]) -> str:
+    """Return the canonical entity identifier from any normalized family row."""
+    for key in (
+        "unit_id", "subject_id", "global_soma_id", "global_bouton_id",
+        "global_dendrite_id", "global_spine_id", "roi_key", "roi_id",
+    ):
+        value = row.get(key)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+def row_compartments(rows: Sequence[Mapping[str, Any]], *, include_all: bool = True) -> List[str]:
+    """Return observed compartments without assuming a fixed pipeline schema."""
+    observed = sorted({str(row.get("compartment") or "").strip().lower() for row in rows if str(row.get("compartment") or "").strip()})
+    return (["all"] if include_all else []) + observed
+
+
 def movie_feature_blocks(row: Mapping[str, Any], columns: Sequence[str]) -> List[Dict[str, Any]]:
     blocks: List[Dict[str, Any]] = []
     prefixes = sorted({match.group(1) for column in columns if (match := re.match(r"^(F\d+)_", str(column)))}, key=lambda value: int(value[1:]))

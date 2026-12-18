@@ -660,6 +660,19 @@ def figure_family_dir(root: Path, family: str, *parts: str) -> Path:
 def figure_nested_dir(root: Path, *parts: str) -> Path:
     return ensure_dir(Path(root).joinpath(*parts))
 
+def cleanup_empty_figure_dirs(root: Optional[Path]) -> None:
+    if root is None:
+        return
+    root_path = Path(root)
+    if not root_path.exists():
+        return
+    for path in sorted(root_path.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+        if path.is_dir():
+            try:
+                path.rmdir()
+            except OSError:
+                pass
+
 
 def visual_response_figure_dir(root: Path) -> Path:
     return figure_family_dir(root, DEFAULT_VISUAL_RESPONSE_FIGURES_DIRNAME)

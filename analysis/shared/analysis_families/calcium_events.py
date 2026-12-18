@@ -39,14 +39,17 @@ def calcium_event_summary_rows(rows: Sequence[Mapping[str, Any]]) -> List[Dict[s
 
 def build_calcium_event_family_results(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     row_list = [dict(row) for row in rows if isinstance(row, Mapping)]
+    compartment_counts = {}
+    for row in row_list:
+        compartment = str(row.get("compartment") or "").strip().lower() or "unknown"
+        compartment_counts[compartment] = compartment_counts.get(compartment, 0) + 1
     return {
         "available": bool(row_list),
         "rows": row_list,
         "summary_rows": calcium_event_summary_rows(row_list),
         "counts": {
             "all": int(len(row_list)),
-            "soma": int(sum(str(row.get("compartment")) == "soma" for row in row_list)),
-            "bouton": int(sum(str(row.get("compartment")) == "bouton" for row in row_list)),
+            "by_compartment": compartment_counts,
         },
     }
 
