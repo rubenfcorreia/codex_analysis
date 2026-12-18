@@ -10,7 +10,11 @@ from scipy import stats
 
 from analysis.compartment_common import find_first_key, read_pickle
 from analysis.shared.state_utils import canonical_state_label, combined_movie_state_label
-from analysis.shared.analysis_families.shared_metrics import EVENT_DETECTION_METHODS, get_active_combined_event_window_frames
+from analysis.shared.analysis_families.shared_metrics import (
+    EVENT_DETECTION_METHODS,
+    get_active_combined_event_window_frames,
+    get_active_event_detection_method,
+)
 
 
 BLANK_MOVIE_PATH = r"D:\bonsai_resources\all_movie_clips_bv_sets\007\00000"
@@ -459,6 +463,7 @@ def apply_bonferroni_correction(records: List[Dict[str, Any]]) -> int:
 
 def build_event_info(trace: np.ndarray, time: Optional[np.ndarray] = None, *, method: str = "derivative", include_all_methods: bool = True) -> Dict[str, Any]:
     values = np.asarray(trace, dtype=float)
+    method = get_active_event_detection_method(method)
     axis = np.arange(values.size, dtype=float) if time is None else np.asarray(time, dtype=float)
     finite = np.isfinite(values)
     baseline = float(np.nanmedian(values[finite])) if finite.any() else 0.0
@@ -492,6 +497,8 @@ def build_event_info(trace: np.ndarray, time: Optional[np.ndarray] = None, *, me
         "event_count": int(len(runs)), "event_runs": runs, "event_frequency_per_min": frequency,
         "event_active_frame_count": int(np.count_nonzero(active)),
         "duration_seconds": duration, "threshold": threshold, "method": method,
+        "source_series": "first_derivative" if method == "derivative" else ("combined" if method == "combined" else "trace"),
+        "active": bool(len(runs) > 0),
         "amplitude_threshold": float(amplitude_threshold), "derivative_threshold": float(derivative_threshold),
         "combined_window_frames": get_active_combined_event_window_frames() if method == "combined" else None,
         "primary_method": method, "event_detection_methods": list(EVENT_DETECTION_METHODS),

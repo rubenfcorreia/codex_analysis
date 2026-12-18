@@ -108,7 +108,7 @@ def build_classification_cache(config_path: Path, pipeline: str, initial_analysi
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
+    parser.add_argument("--pipeline", choices=("dendrites", "multi_dendrites", "soma_bouton"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--initial-analysis", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

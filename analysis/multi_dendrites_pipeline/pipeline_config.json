@@ -1,0 +1,37 @@
+{
+  "_comment": "Multi-plane apical dendrites. Functional signal is Suite2p channel 0.",
+  "pipeline": {"name": "multi_dendrites", "user_id": "rubencorreia", "repo_base": "/home/rubencorreia/data/Repository"},
+  "inputs": {"expids_file": "experiments.json"},
+  "comparison_presets_file": "../comparison_presets.json",
+  "paths": {
+    "output_root": "results/multi_dendrites_pipeline",
+    "cache_root": "results/multi_dendrites_pipeline/analysis/cache",
+    "figure_root": "results/multi_dendrites_pipeline/figures"
+  },
+  "source": {"channel": 0, "all_rois_as_dendrites": true},
+  "processing": {"event_detection_method": "derivative", "combined_event_window_frames": 2, "state_mode": "quiet", "movie_trial_types": ["blank", "movies"]},
+  "classification": {
+    "visual_response_metric": "mean",
+    "active_roi_filter": {"dendrite": {"enabled": false, "min_event_count": 1}},
+    "preferred_state": {"enabled": true},
+    "activity_split": {"enabled": true},
+    "frequency_split": {"enabled": true}
+  },
+  "shuffle": {"enabled": true, "null_model": "mask_aware", "shuffle_n": 100, "seed": 12345},
+  "analysis": {"families_file": "analysis_families.json"},
+  "basal_apical_states": [],
+  "multi_plane": {
+    "duplicate_detection_enabled": true,
+    "duplicate_centroid_distance_px": 40.0,
+    "duplicate_correlation_threshold": 0.90,
+    "duplicate_min_valid_frames": 300,
+    "grouping_enabled": true,
+    "grouping_correlation_threshold": 0.70,
+    "grouping_min_valid_frames": 300,
+    "grouping_max_null_shifts": 25,
+    "grouping_seed": 12345,
+    "exclude_supported_duplicates_from_grouping": true
+  },
+  "cache": {"mode": "incremental", "validate_source_signatures": true, "archive_removed_expids": true, "workers": 1},
+  "plots": {"profile": "full", "plots_only": false}
+}

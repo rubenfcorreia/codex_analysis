@@ -26,7 +26,7 @@ def _load_json(path: Path) -> Dict[str, Any]:
 def build_source_cache(config_path: Path, pipeline: str) -> Dict[str, Any]:
     raw = _load_json(config_path)
     config = normalize_staged_config(raw, pipeline=pipeline, base_dir=config_path.parent)
-    if pipeline == "dendrites":
+    if pipeline in {"dendrites", "multi_dendrites"}:
         from analysis.dendrites_pipeline import dendrites_pipeline as impl
 
         merged = dict(impl.USER_EDITABLE_DEFAULTS)
@@ -44,6 +44,7 @@ def build_source_cache(config_path: Path, pipeline: str) -> Dict[str, Any]:
             apical_expids=config.get("apical_expids", []),
             channel=int(config.get("channel", 0)),
             explicit_locomotion_threshold=config.get("locomotion_threshold"),
+            all_rois_as_dendrites=bool(config.get("all_rois_as_dendrites", pipeline == "multi_dendrites")),
             cache_path=cache_path,
             rebuild=bool(config.get("rebuild") or config.get("source_cache_rebuild")),
             validate_existing_cache=bool(config.get("source_cache_validate", True)),
@@ -80,7 +81,7 @@ def build_source_cache(config_path: Path, pipeline: str) -> Dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
+    parser.add_argument("--pipeline", choices=("dendrites", "multi_dendrites", "soma_bouton"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
     manifest = build_source_cache(args.config, args.pipeline)

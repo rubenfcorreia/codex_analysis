@@ -10,6 +10,8 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from analysis.dendrites_pipeline import dendrites_pipeline as pipeline
+from analysis.shared.analysis_families.common_helpers import build_event_info as shared_build_event_info
+from analysis.shared.plots import dendrite_plot_support
 
 
 STATE_LABELS = ["quiet_awake_movies", "quiet_awake_blank"]
@@ -20,6 +22,7 @@ METRIC_KEYS = {
     "spine_event_frequency_per_min",
     "coincident_event_frequency_per_min",
     "noncoincident_event_frequency_per_min",
+    "spine_specific_event_free_mean",
 }
 
 
@@ -206,10 +209,11 @@ def test_event_info_records_parallel_detection_methods_for_dendrite_and_spine() 
     for event_info in [dendrite_event_info, spine_event_info]:
         assert event_info["method"] == "derivative"
         assert event_info["primary_method"] == "derivative"
-        assert set(event_info["event_detection_methods"]) == {"amplitude", "derivative"}
-        assert set(event_info["methods"].keys()) == {"amplitude", "derivative"}
+        assert set(event_info["event_detection_methods"]) == {"amplitude", "derivative", "combined"}
+        assert set(event_info["methods"].keys()) == {"amplitude", "derivative", "combined"}
         assert event_info["methods"]["derivative"]["method"] == "derivative"
         assert event_info["methods"]["amplitude"]["method"] == "amplitude"
+        assert event_info["methods"]["combined"]["method"] == "combined"
         assert np.isfinite(event_info["threshold"])
         assert np.isfinite(event_info["methods"]["derivative"]["threshold"])
         assert np.isfinite(event_info["methods"]["amplitude"]["threshold"])
@@ -217,6 +221,20 @@ def test_event_info_records_parallel_detection_methods_for_dendrite_and_spine() 
     assert np.isfinite(spine_event_info["coincident_event_frequency_per_min"])
     assert np.isfinite(spine_event_info["methods"]["derivative"]["coincident_event_frequency_per_min"])
     assert np.isfinite(spine_event_info["methods"]["amplitude"]["coincident_event_frequency_per_min"])
+
+
+def test_dendrite_event_entry_points_use_the_shared_detector() -> None:
+    time = np.arange(60, dtype=float) / 30.0
+    trace = np.zeros(time.size, dtype=float)
+    trace[20:24] = [0.5, 2.0, 3.0, 1.0]
+
+    expected = shared_build_event_info(trace, time, method="derivative")
+    for event_info in (
+        pipeline.build_event_info(trace, time, method="derivative"),
+        dendrite_plot_support.build_event_info(trace, time, method="derivative"),
+    ):
+        for key in ("event_count", "event_runs", "threshold", "event_frequency_per_min", "source_series"):
+            assert event_info[key] == expected[key]
 
 
 def test_state_summary_grouping_requires_and_filters_branch_leaf_scope() -> None:

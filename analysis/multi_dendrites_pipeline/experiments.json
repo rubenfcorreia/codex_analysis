@@ -1,0 +1,7 @@
+{
+  "_comment": "Initial validation pair for the multi-plane apical dendrite pipeline.",
+  "movie_expids": ["2026-11-25_01_ESRC039"],
+  "sleep_expids": ["2026-11-25_02_ESRC039"],
+  "basal_expids": [],
+  "apical_expids": ["2026-11-25_01_ESRC039"]
+}

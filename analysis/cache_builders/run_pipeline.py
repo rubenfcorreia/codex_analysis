@@ -114,7 +114,7 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
 @monitor_resources("staged_cache", log_root=Path.cwd() / "logs", enforce_affinity=True)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
+    parser.add_argument("--pipeline", choices=("dendrites", "multi_dendrites", "soma_bouton"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"), default="INFO")
     parser.add_argument("--quiet", action="store_true")

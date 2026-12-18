@@ -50,7 +50,7 @@ def test_preferred_states_collapse_nrem_pupil_substates_and_add_sleep_only_views
     records = [{"roi_key": "movie", "day_id": "d1", "expid": "m", "experiment_mode": "movie", "roi_type": "dendrite", "compartment": "apical", "state_activity": {"nrem_pupil_small": 4.0, "nrem_pupil_big": 3.0, "quiet_awake_movies": 1.0}}]
     views = build_preferred_state_views(records, lambda row: row)
     assert set(views) >= {"movie_sleep_states", "sleep_sleep_states"}
-    assert views["movie_sleep_states"][0]["state_activity"] == {"nrem": 3.5}
+    assert views["movie_sleep_states"][0]["state_activity"] == {"nrem": 3.5, "quiet_awake": 1.0}
 
 
 def test_initial_analysis_can_preserve_pupil_nrem_substates(tmp_path: Path):

@@ -22,6 +22,11 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
         raise ValueError("Real execution is currently supported for analysis and results stages")
     if stage == "results":
         config["plots_only"] = True
+        # The results stage only renders/reuses completed analysis outputs.  It
+        # must not require the non-mask-aware shuffle dataset that is created
+        # only by a full analysis run; the persisted results cache already
+        # contains the required analysis artifacts.
+        config["skip_shuffle_dataset"] = True
     if pipeline == "soma_bouton":
         from analysis.soma_bouton_pipeline import soma_bouton_pipeline as impl
         config = impl.load_config_mapping(config, base_dir=config_path.parent)
@@ -30,8 +35,11 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
             manifests = impl.run_comparison_preset_runs(config)
             return {"pipeline": pipeline, "stage": stage, "preset_manifests": manifests}
         return impl.run_pipeline(config)
-    if pipeline == "dendrites":
-        from analysis.dendrites_pipeline import dendrites_pipeline as impl
+    if pipeline in {"dendrites", "multi_dendrites"}:
+        if pipeline == "multi_dendrites":
+            from analysis.multi_dendrites_pipeline import multi_dendrites_pipeline as impl
+        else:
+            from analysis.dendrites_pipeline import dendrites_pipeline as impl
         # The legacy dendrites entry point imports analysis_families as a script-local package.
         # Expose its directory when the staged runner imports it as a package.
         import sys
@@ -50,7 +58,7 @@ def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[s
 @monitor_resources("staged_cache_stage", log_root=Path.cwd() / "logs", enforce_affinity=True)
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
+    parser.add_argument("--pipeline", choices=("dendrites", "multi_dendrites", "soma_bouton"), required=True)
     parser.add_argument("--stage", choices=("for_analysis", "results"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"), default="INFO")

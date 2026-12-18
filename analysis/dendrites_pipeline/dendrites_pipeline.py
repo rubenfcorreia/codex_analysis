@@ -65,6 +65,7 @@ from analysis.shared.cache_config import normalize_staged_config
 from analysis.shared.shuffle_dataset import build_mask_aware_shuffle_dataset_once, build_shuffle_dataset_once, mask_aware_entry_key, validate_shuffle_preset_overrides
 from analysis.shared.analysis_families.core import make_global_roi_id
 from analysis.shared.analysis_families.common_helpers import build_state_masks_movie as shared_build_state_masks_movie
+from analysis.shared.analysis_families.common_helpers import build_event_info as _shared_build_event_info
 from analysis.shared.union_rows import (
     filter_table_rows_by_states, load_union_rows_cache, save_union_rows_cache,
     union_rows_meta, union_state_labels,
@@ -813,7 +814,7 @@ def report_relative_path(path: Any, output_dir: Path) -> str:
         return str(path_obj.relative_to(output_dir)).replace("\\", "/")
     except Exception:
         return text.replace("\\", "/")
-        
+
 def safe_filename_component(value: Any) -> str:
     text = str(value)
     text = re.sub(r"[^A-Za-z0-9._-]+", "_", text)
@@ -897,7 +898,7 @@ def sorted_present_compartments(cache: Dict[str, Any]) -> List[str]:
             add_compartment(row.get("source_compartment"))
 
     return [compartment for compartment in compartment_order if compartment in present]
- 
+
 def gallery_compartment_title(compartment: Any) -> str:
     """Return a readable compartment title for figure-gallery sections."""
     text = str(compartment or "").strip().lower()
@@ -7314,14 +7315,20 @@ def generate_analysis_figures(
         if not y_limits:
             y_limits = state_summary_y_limits(cache, state_labels)
     with step_scope("figure prep: state summary comparison y-limits"):
-        comparison_y_limits = state_summary_y_limits(cache, basal_apical_state_labels)
+        comparison_y_limits = state_summary_y_limits(cache, basal_apical_state_labels) if basal_apical_state_labels else {}
     roi_split_results = results.get("roi_split", {})
     with step_scope("figure prep: state summary overview results"):
         overview_results = results
     with step_scope("figure prep: state summary basal results"):
-        basal_results = state_summary_grouped_results(results, compartment_filter="basal") or build_state_summary_gallery_results(cache, state_labels, "basal")
+        basal_results = (
+            state_summary_grouped_results(results, compartment_filter="basal")
+            or build_state_summary_gallery_results(cache, state_labels, "basal")
+        ) if "basal" in present_compartments else {}
     with step_scope("figure prep: state summary apical results"):
-        apical_results = state_summary_grouped_results(results, compartment_filter="apical") or build_state_summary_gallery_results(cache, state_labels, "apical")
+        apical_results = (
+            state_summary_grouped_results(results, compartment_filter="apical")
+            or build_state_summary_gallery_results(cache, state_labels, "apical")
+        ) if "apical" in present_compartments else {}
     state_summary_specs = [
         {
             "kind": "overview",
@@ -7341,16 +7348,15 @@ def generate_analysis_figures(
                 "results": basal_results if compartment == "basal" else apical_results,
             }
         )
-    state_summary_specs.extend(
-        [
+    if basal_apical_state_labels and {"basal", "apical"}.issubset(set(present_compartments)):
+        state_summary_specs.append(
             {
                 "kind": "comparison",
                 "output_name": "state_summary_boxplots_basal_vs_apical.svg",
                 "title": "Selected-state summary distributions - Basal vs apical",
                 "results": (basal_results, apical_results),
-            },
-        ]
-    )
+            }
+        )
     visual_response_state_summaries = results.get("dendrite_visual_response_state_summaries", {})
     visual_response_summary = results.get("dendrite_visual_response", {})
     if isinstance(visual_response_state_summaries, dict):
@@ -7398,29 +7404,30 @@ def generate_analysis_figures(
                         "cohort_label": cohort,
                     }
                 )
-            cohort_comparison_rows: List[Dict[str, Any]] = []
-            for metric_name in summary_metrics:
-                for state_label in basal_apical_state_labels:
-                    cohort_comparison_rows.append(
-                        basal_apical_comparison(
-                            cache,
-                            metric_name,
-                            state_label,
-                            shuffle_n,
-                            dendrite_ids_filter_by_compartment=cohort_filters,
+            if basal_apical_state_labels and {"basal", "apical"}.issubset(set(present_compartments)):
+                cohort_comparison_rows: List[Dict[str, Any]] = []
+                for metric_name in summary_metrics:
+                    for state_label in basal_apical_state_labels:
+                        cohort_comparison_rows.append(
+                            basal_apical_comparison(
+                                cache,
+                                metric_name,
+                                state_label,
+                                shuffle_n,
+                                dendrite_ids_filter_by_compartment=cohort_filters,
+                            )
                         )
-                    )
-            state_summary_specs.append(
-                {
-                    "kind": "comparison",
-                    "name": f"state_summary_boxplots_basal_vs_apical_{cohort}",
-                    "output_name": f"state_summary_boxplots_basal_vs_apical_{cohort}.svg",
-                    "title": f"Selected-state summary distributions - Basal vs apical ({cohort_title})",
-                    "results": (cohort_basal_results, cohort_apical_results),
-                    "comparison_rows": cohort_comparison_rows,
-                    "cohort_label": cohort,
-                }
-            )
+                state_summary_specs.append(
+                    {
+                        "kind": "comparison",
+                        "name": f"state_summary_boxplots_basal_vs_apical_{cohort}",
+                        "output_name": f"state_summary_boxplots_basal_vs_apical_{cohort}.svg",
+                        "title": f"Selected-state summary distributions - Basal vs apical ({cohort_title})",
+                        "results": (cohort_basal_results, cohort_apical_results),
+                        "comparison_rows": cohort_comparison_rows,
+                        "cohort_label": cohort,
+                    }
+                )
     for plot_idx, spec in enumerate(state_summary_specs, start=1):
         compartment = spec.get("compartment")
         scope_label = gallery_compartment_suffix(compartment) if spec["kind"] == "overview" else "basal_vs_apical"
@@ -7845,19 +7852,20 @@ def generate_analysis_figures(
         removed_detail_files = cleanup_roi_detail_figures(fig_dir)
         if removed_detail_files:
             step_message(f"removed {len(removed_detail_files)} stale ROI detail PNG/SVG files")
-    with step_scope("figure family: spine coactivity basal/apical distribution"):
-        basal_vs_apical_path = plot_spine_coactivity_basal_apical_distribution_figure(
-            results,
-            spine_coactivity_figure_dir(coactivity_dir, "basal_apical_distribution"),
-            output_name=spine_coactivity_basal_apical_distribution_output_name(SPINE_COACTIVITY_ANCHOR_STATE, True),
-            title=f"{format_requested_state_label(SPINE_COACTIVITY_ANCHOR_STATE)} coactive-pair distribution - basal vs apical",
-            anchor_state_filter=SPINE_COACTIVITY_ANCHOR_STATE,
-            coactive_only=True,
-        )
-        if basal_vs_apical_path:
-            saved.append(basal_vs_apical_path)
-        else:
-            step_message("plotter returned no output: spine_coactivity_basal_apical_distribution")
+    if {"basal", "apical"}.issubset(set(present_compartments)):
+        with step_scope("figure family: spine coactivity basal/apical distribution"):
+            basal_vs_apical_path = plot_spine_coactivity_basal_apical_distribution_figure(
+                results,
+                spine_coactivity_figure_dir(coactivity_dir, "basal_apical_distribution"),
+                output_name=spine_coactivity_basal_apical_distribution_output_name(SPINE_COACTIVITY_ANCHOR_STATE, True),
+                title=f"{format_requested_state_label(SPINE_COACTIVITY_ANCHOR_STATE)} coactive-pair distribution - basal vs apical",
+                anchor_state_filter=SPINE_COACTIVITY_ANCHOR_STATE,
+                coactive_only=True,
+            )
+            if basal_vs_apical_path:
+                saved.append(basal_vs_apical_path)
+    cleanup_empty_figure_dirs(fig_dir)
+
     return saved
 
 
@@ -8055,6 +8063,8 @@ def generate_review_figures(
                 if svg_path.exists():
                     saved.append(str(svg_path))
     # Canonical spine-coactivity figures are generated in the main figure family; review output keeps only unique diagnostics.
+
+    cleanup_empty_figure_dirs(review_dir)
 
     return saved
 
@@ -8553,6 +8563,8 @@ def render_analysis_family_figures(
         )
     except Exception as exc:
         eprint(f"[ALERT] Failed to create basal-vs-apical coactivity figure: {exc}")
+    cleanup_empty_figure_dirs(fig_dir)
+
     return saved
 def generate_checkpoint_gallery(
     output_dir: Path,
@@ -9007,6 +9019,13 @@ def detect_events(
     threshold: Optional[float] = None,
     method: Optional[str] = None,
 ) -> Dict[str, Any]:
+    # Compatibility entry point; the implementation lives in the shared helper.
+    event_info = _shared_build_event_info(trace, method=method, include_all_methods=False)
+    event_info["min_consecutive_frames"] = int(min_consecutive_frames)
+    event_info["sigma_factor"] = float(sigma_factor)
+    if threshold is not None and np.isfinite(threshold):
+        event_info["threshold_requested"] = float(threshold)
+    return event_info
     method = get_active_event_detection_method(method)
     trace = np.asarray(trace, dtype=float)
     if method == "combined":
@@ -9194,6 +9213,7 @@ def build_event_info(
     method: Optional[str] = None,
     include_all_methods: bool = True,
 ) -> Dict[str, Any]:
+    return _shared_build_event_info(trace, time, method=method, include_all_methods=include_all_methods)
     trace = np.asarray(trace, dtype=float)
     method = get_active_event_detection_method(method)
     event_info = _build_event_detection_info(trace, time, method=method)
@@ -9666,12 +9686,19 @@ def experiment_source_paths(repo_base: Path, exp_id: str, channel: int) -> Dict[
         "sleep_state": sleep_score / "sleep_state.pickle",
         "trial_csv": exp_root / f"{exp_id}_all_trials.csv",
         "cut_spikes": cut / f"s2p_ch{channel}_Spikes_cut.pickle",
+        "suite2p_root": exp_root / "suite2p",
     }
 
 
-def experiment_source_signature(exp_paths: Mapping[str, Optional[Path]], conversion_path: Optional[Path], compartment: str, channel: int) -> str:
-    return stable_hash(
-        {
+def experiment_source_signature(
+    exp_paths: Mapping[str, Optional[Path]],
+    conversion_path: Optional[Path],
+    compartment: str,
+    channel: int,
+    *,
+    multi_plane: bool = False,
+) -> str:
+    payload = {
             "calcium": signature_for_file(exp_paths["calcium"]),
             "wheel": signature_for_file(exp_paths["wheel"]),
             "eye_left": signature_for_file(exp_paths["eye_left"]),
@@ -9683,7 +9710,22 @@ def experiment_source_signature(exp_paths: Mapping[str, Optional[Path]], convers
             "compartment": compartment,
             "channel": channel,
         }
-    )
+    if multi_plane:
+        suite2p_root = exp_paths.get("suite2p_root")
+        plane_files = []
+        if suite2p_root is not None and Path(suite2p_root).exists():
+            for plane_root in sorted(Path(suite2p_root).glob("plane*")):
+                if not plane_root.is_dir():
+                    continue
+                plane_files.append({
+                    "plane": plane_root.name,
+                    "stat": signature_for_file(plane_root / "stat.npy"),
+                    "ops": signature_for_file(plane_root / "ops.npy"),
+                    "timeline_frame_times": signature_for_file(plane_root / "timeline_frame_times.npy"),
+                    "timeline_frame_start_times": signature_for_file(plane_root / "timeline_frame_start_times.npy"),
+                })
+        payload["multi_plane_files"] = plane_files
+    return stable_hash(payload)
 def select_pupil_series(bundle: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[str]]:
     if bundle is None:
         return None, None, None
@@ -9838,6 +9880,11 @@ def analysis_day_cache_meta(
     source_config = dict(source_cache.get("config", {}))
     return {
         "analysis_cache_schema_version": ANALYSIS_CACHE_SCHEMA_VERSION,
+        # The day-level records contain detector-derived event_info.  Include
+        # the shared methodology version here so changing the detector cannot
+        # leave those records silently stale while downstream family caches
+        # are rebuilt from the new methodology.
+        "methodology_version": METHODOLOGY_VERSION,
         "analysis_unit": str(analysis_unit),
         "source_config_hash": str(source_cache.get("config_hash", "")),
         "source_signature": source_cache_signature(source_cache),
@@ -10599,6 +10646,7 @@ def process_experiment(
     basal_expids: Sequence[str],
     apical_expids: Sequence[str],
     explicit_locomotion_threshold: Optional[float],
+    all_rois_as_dendrites: bool = False,
 ) -> Dict[str, Any]:
     # Load one experiment and normalize everything into the cache schema used downstream.
     animal_id = derive_animal_id(exp_id)
@@ -10687,6 +10735,40 @@ def process_experiment(
         used_fallback = False
         conversion_alert = f"[ALERT] No SpinesGUI conversion library found for {exp_id}; treating it as soma-only."
         eprint(conversion_alert)
+    if all_rois_as_dendrites:
+        original_ids = np.asarray(calcium_bundle.get("OriginalSuite2pCellIDs", []), dtype=float).reshape(-1)
+        depths = np.asarray(calcium_bundle.get("Depths", []), dtype=float).reshape(-1)
+        if original_ids.size != calcium_matrix.shape[0] or depths.size != calcium_matrix.shape[0]:
+            raise ValueError(
+                "All-ROI dendrite mode requires row-aligned OriginalSuite2pCellIDs and Depths "
+                f"for {exp_id}; got {original_ids.size}, {depths.size}, {calcium_matrix.shape[0]}"
+            )
+        conversion_mode = "multi_dendrites"
+        conversion_path = None
+        conversion_source_exp = None
+        used_fallback = False
+        conversion_alert = None
+        conversion_library = {}
+        for row_index, (original_id, depth) in enumerate(zip(original_ids, depths)):
+            if not np.isfinite(original_id) or not np.isfinite(depth):
+                continue
+            plane = int(depth)
+            plane_roi_id = int(original_id)
+            conversion_library[f"plane{plane}_roi{plane_roi_id}"] = {
+                "general_roi_id": f"plane{plane}_roi{plane_roi_id}",
+                "mode": conversion_mode,
+                "roi_type_code": 0,
+                "conversion_index": row_index,
+                "plane": plane,
+                "plane_roi_id": plane_roi_id,
+                "conversion_plane": plane,
+                "cell_id": None,
+                "dendrite_id": plane_roi_id,
+                "spine_id": None,
+                "is_dendrite": True,
+                "is_spine": False,
+                "anchor_id": f"plane{plane}_roi{plane_roi_id}",
+            }
     # Group the experiment by compartment so later comparisons can split basal, apical, movie, and sleep data.
     # Sleep experiments inherit basal/apical from the same-day source when possible so anatomy stays separated.
     compartment = resolve_experiment_compartment(
@@ -10746,7 +10828,7 @@ def process_experiment(
         "source_paths": {k: str(v) if v is not None else None for k, v in exp_paths.items()},
         "source_signal_key": source_signal_key,
         "channel": channel,
-        "analysis_mode": "soma_only" if conversion_path is None else ("dendrite_spine" if conversion_mode == "normal" else conversion_mode),
+        "analysis_mode": "multi_dendrites" if all_rois_as_dendrites else ("soma_only" if conversion_path is None else ("dendrite_spine" if conversion_mode == "normal" else conversion_mode)),
         "conversion": {
             "path": str(conversion_path) if conversion_path is not None else None,
             "source_exp_id": conversion_source_exp,
@@ -10804,7 +10886,13 @@ def process_experiment(
     sleep_signature = signature_for_file(exp_paths["sleep_state"])
     trial_signature = signature_for_file(exp_paths["trial_csv"])
     conv_signature = signature_for_file(conversion_path) if conversion_path is not None else None
-    exp_meta["source_signature"] = experiment_source_signature(exp_paths, conversion_path, compartment, channel)
+    exp_meta["source_signature"] = experiment_source_signature(
+        exp_paths,
+        conversion_path,
+        compartment,
+        channel,
+        multi_plane=all_rois_as_dendrites,
+    )
     animal_cache = {
         "animal_id": animal_id,
         "exp_meta": exp_meta,
@@ -11010,8 +11098,8 @@ def merge_animal_cache(target: Dict[str, Any], update: Dict[str, Any]) -> None:
             s_current["date"] = spine_record["date"]
             for exp_id, s_obs in spine_record["observations"].items():
                 s_current["observations"][exp_id] = s_obs
-        for exp_id, local in spine_record["local_ids"].items():
-            s_current["local_ids"][exp_id] = local
+            for exp_id, local in spine_record["local_ids"].items():
+                s_current["local_ids"][exp_id] = local
 def make_day_id(animal_id: str, date: str, compartment: str) -> str:
     return f"{animal_id}|{date}|{compartment}"
 def grouped_experiments_by_day(cache: Dict[str, Any]) -> Dict[Tuple[str, str, str], List[str]]:
@@ -15703,11 +15791,12 @@ def write_analysis_report(
         f"{len(state_rows)} tested day comparisons, {sum(1 for row in state_rows if is_significant_row(row))} significant, "
         f"{format_percent(100.0 * sum(1 for row in state_rows if is_significant_row(row)) / len(state_rows) if state_rows else float('nan'))}",
     )
-    append_kv(
-        "basal-vs-apical",
-        f"{len(basal_rows)} tested day comparisons, {sum(1 for row in basal_rows if is_significant_row(row))} significant, "
-        f"{format_percent(100.0 * sum(1 for row in basal_rows if is_significant_row(row)) / len(basal_rows) if basal_rows else float('nan'))}",
-    )
+    if basal_rows or basal_apical_test_labels:
+        append_kv(
+            "basal-vs-apical",
+            f"{len(basal_rows)} tested day comparisons, {sum(1 for row in basal_rows if is_significant_row(row))} significant, "
+            f"{format_percent(100.0 * sum(1 for row in basal_rows if is_significant_row(row)) / len(basal_rows) if basal_rows else float('nan'))}",
+        )
     append_kv(
         "direct trial-type comparison",
         f"{direct_trial_type_summary.get('tested_videos', 0)} tested videos, "
@@ -15841,7 +15930,10 @@ def write_analysis_report(
         )
     append_section("Significance legend")
     lines.append(f"- significance threshold: shuffle_p < {REPORT_SIGNIFICANCE_ALPHA:g}")
-    lines.append("- state comparisons, basal-vs-apical comparisons, correlations, and spine-spine matrix summaries use shuffle p-values as the primary significance criterion")
+    significance_families = "state comparisons, correlations, and spine-spine matrix summaries"
+    if basal_rows or basal_apical_test_labels:
+        significance_families = "state comparisons, basal-vs-apical comparisons, correlations, and spine-spine matrix summaries"
+    lines.append(f"- {significance_families} use shuffle p-values as the primary significance criterion")
     lines.append("- mixed-model fixed effects use classical p-values as the primary significance criterion")
     lines.append(f"- mixed-model contrasts use the configured p-value source: selected_state={mixed_selected_summary.get('p_value_source', 'classical')}")
     append_section("Tests performed")
@@ -15862,15 +15954,16 @@ def write_analysis_report(
             + (format_report_list(state_test_pairs) if state_test_pairs else "none")
         ),
     )
-    append_kv(
-        "basal/apical tests",
-        (
-            "dendrite_mean: "
-            + (format_report_list(basal_apical_test_labels) if basal_apical_test_labels else "none")
-            + "; spine_specific_mean: "
-            + (format_report_list(basal_apical_test_labels) if basal_apical_test_labels else "none")
-        ),
-    )
+    if basal_rows or basal_apical_test_labels:
+        append_kv(
+            "basal/apical tests",
+            (
+                "dendrite_mean: "
+                + (format_report_list(basal_apical_test_labels) if basal_apical_test_labels else "none")
+                + "; spine_specific_mean: "
+                + (format_report_list(basal_apical_test_labels) if basal_apical_test_labels else "none")
+            ),
+        )
     append_kv(
         "correlation tests",
         "dendrite vs wheel, dendrite vs pupil, spine vs dendrite (raw), spine vs dendrite (specific)",
@@ -15878,7 +15971,12 @@ def write_analysis_report(
     append_kv("matrix similarity tests", format_report_list(state_test_pairs) if state_test_pairs else "none")
     append_kv("direct trial-type fixed results", f"{direct_trial_type_summary.get('tested_videos', 0)} videos, {direct_trial_type_summary.get('tested_state_pairs', 0)} state pairs")
     append_kv("mixed-model fixed-effect terms", "see Model diagnostics and the Mixed-model fixed effects sections for selected_state")
-    append_kv("mixed-model contrasts", "state_pair and basal-vs-apical contrasts from the selected_state branch")
+    append_kv(
+        "mixed-model contrasts",
+        "state_pair and basal-vs-apical contrasts from the selected_state branch"
+        if basal_rows or basal_apical_test_labels
+        else "state_pair contrasts from the selected_state branch",
+    )
     append_kv(
         "mixed-model p-value source",
         f"selected_state={mixed_selected_summary.get('p_value_source', 'classical')}",
@@ -15943,13 +16041,14 @@ def write_analysis_report(
         group_key_fn=lambda row: str(row.get("metric", "unknown")),
         tested_label="tested day comparisons",
     )
-    render_state_section(
-        "Basal-vs-apical comparisons",
-        basal_rows,
-        format_basal_row,
-        group_key_fn=lambda row: str(row.get("metric", "unknown")),
-        tested_label="tested day comparisons",
-    )
+    if basal_rows or basal_apical_test_labels:
+        render_state_section(
+            "Basal-vs-apical comparisons",
+            basal_rows,
+            format_basal_row,
+            group_key_fn=lambda row: str(row.get("metric", "unknown")),
+            tested_label="tested day comparisons",
+        )
     render_state_section(
         "Calcium event-frequency state comparisons",
         [row for row in state_rows if str(row.get("metric")) in {
@@ -17175,6 +17274,7 @@ def load_or_build_cache(
     cache_path: Path,
     rebuild: bool,
     validate_existing_cache: bool = True,
+    all_rois_as_dendrites: bool = False,
 ) -> Dict[str, Any]:
     # Reuse the saved cache when the requested experiment set and source files have not changed.
     requested_config = {
@@ -17184,6 +17284,7 @@ def load_or_build_cache(
         "basal_expids": sorted(set(basal_expids)),
         "apical_expids": sorted(set(apical_expids)),
         "channel": channel,
+        "all_rois_as_dendrites": bool(all_rois_as_dendrites),
         "explicit_locomotion_threshold": explicit_locomotion_threshold,
     }
     requested_hash = stable_hash(requested_config)
@@ -17221,7 +17322,13 @@ def load_or_build_cache(
                             sleep_expids,
                             same_day_source_exp_id=conversion_source_exp,
                         )
-                        signature = experiment_source_signature(exp_paths, conversion_path, compartment, channel)
+                        signature = experiment_source_signature(
+                            exp_paths,
+                            conversion_path,
+                            compartment,
+                            channel,
+                            multi_plane=all_rois_as_dendrites,
+                        )
                         if signature != exp_meta.get("source_signature"):
                             source_stale = True
                             break
@@ -17265,6 +17372,7 @@ def load_or_build_cache(
                     basal_expids=basal_expids,
                     apical_expids=apical_expids,
                     explicit_locomotion_threshold=explicit_locomotion_threshold,
+                    all_rois_as_dendrites=all_rois_as_dendrites,
                 )
             except FileNotFoundError as exc:
                 alert = f"[ALERT] Skipping {exp_id}: {exc}"
@@ -18169,6 +18277,7 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         movie_expids=all_movie_expids, sleep_expids=all_sleep_expids, basal_expids=all_basal_expids, apical_expids=all_apical_expids,
         channel=int(config.get("channel") or DEFAULT_CHANNEL), explicit_locomotion_threshold=config.get("locomotion_threshold"), cache_path=shared_cache_path,
         rebuild=bool(config.get("rebuild") or config.get("source_cache_rebuild")), validate_existing_cache=bool(config.get("source_cache_validate", True)),
+        all_rois_as_dendrites=bool(config.get("all_rois_as_dendrites", False)),
     )
     dendrite_source_cache = _active_roi_filter_cache_view(dendrite_source_cache, config.get("active_roi_filter"))
     # Correlation consumes the normalized day-level cache, not the raw
@@ -18587,8 +18696,8 @@ def _main_impl(
         )
         layout.ensure_stable()
         layout.ensure_figures()
-    
-    
+
+
     # Build or reuse the cache first; every later output comes from this normalized data structure.
     with step_scope("cache load or rebuild"):
         if cache_context is not None:
@@ -18616,6 +18725,7 @@ def _main_impl(
                 cache_path=cache_path,
                 rebuild=source_cache_rebuild,
                 validate_existing_cache=source_cache_validate,
+                all_rois_as_dendrites=bool(config.get("all_rois_as_dendrites", False)),
             )
     if config.get("demo_truth") and not plots_only:
         source_cache["demo_truth"] = config["demo_truth"]

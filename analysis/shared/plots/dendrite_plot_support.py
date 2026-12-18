@@ -53,6 +53,7 @@ from analysis.shared.plots.boxplots import plot_grouped_boxplot_series
 from analysis.shared.analysis_families.coincidence import annotate_spine_event_info as shared_annotate_spine_event_info
 from analysis.shared.analysis_families.splits import require_split_groups, scope_split_rows
 from analysis.shared.shared_calcium_response import visual_response_is_responsive
+from analysis.shared.analysis_families.common_helpers import build_event_info as _shared_build_event_info
 from analysis.shared.analysis_families.shared_metrics import (
     DEFAULT_EVENT_DETECTION_METHOD,
     DEFAULT_VISUAL_RESPONSE_METRIC,
@@ -762,7 +763,7 @@ def report_relative_path(path: Any, output_dir: Path) -> str:
         return str(path_obj.relative_to(output_dir)).replace("\\", "/")
     except Exception:
         return text.replace("\\", "/")
-        
+
 def safe_filename_component(value: Any) -> str:
     text = str(value)
     text = re.sub(r"[^A-Za-z0-9._-]+", "_", text)
@@ -855,7 +856,7 @@ def sorted_present_compartments(cache: Dict[str, Any]) -> List[str]:
             add_compartment(row.get("source_compartment"))
 
     return [compartment for compartment in compartment_order if compartment in present]
- 
+
 def gallery_compartment_title(compartment: Any) -> str:
     """Return a readable compartment title for figure-gallery sections."""
     text = str(compartment or "").strip().lower()
@@ -9282,6 +9283,13 @@ def detect_events(
     threshold: Optional[float] = None,
     method: Optional[str] = None,
 ) -> Dict[str, Any]:
+    # Compatibility entry point; the implementation lives in the shared helper.
+    event_info = _shared_build_event_info(trace, method=method, include_all_methods=False)
+    event_info["min_consecutive_frames"] = int(min_consecutive_frames)
+    event_info["sigma_factor"] = float(sigma_factor)
+    if threshold is not None and np.isfinite(threshold):
+        event_info["threshold_requested"] = float(threshold)
+    return event_info
     method = get_active_event_detection_method(method)
     trace = np.asarray(trace, dtype=float)
     if method == "combined":
@@ -9430,6 +9438,7 @@ def build_event_info(
     method: Optional[str] = None,
     include_all_methods: bool = True,
 ) -> Dict[str, Any]:
+    return _shared_build_event_info(trace, time, method=method, include_all_methods=include_all_methods)
     trace = np.asarray(trace, dtype=float)
     method = get_active_event_detection_method(method)
     event_info = _build_event_detection_info(trace, time, method=method)
@@ -18540,8 +18549,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         layout.ensure_stable()
         layout.ensure_figures()
-    
-    
+
+
     # Build or reuse the cache first; every later output comes from this normalized data structure.
     with step_scope("cache load or rebuild"):
         if plots_only:

@@ -151,6 +151,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
     _put_if_present(config, paths, "cache_root")
     _put_if_present(config, source, "repo_base")
     _put_if_present(config, source, "channel")
+    _put_if_present(config, source, "all_rois_as_dendrites")
     _put_if_present(config, source, "soma_channel")
     _put_if_present(config, source, "bouton_channel")
 

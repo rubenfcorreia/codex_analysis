@@ -15,6 +15,7 @@ configuration, processing stages, analysis families, caches, and outputs.
 | Workflow | Launcher | Detailed documentation |
 | --- | --- | --- |
 | Dendrite/spine | analysis/dendrites_pipeline/dendrites_pipeline.py | [Dendrite/spine guide](docs/dendrites_pipeline/README.md) |
+| Multi-dendrites | analysis/multi_dendrites_pipeline/multi_dendrites_pipeline.py | [Multi-dendrites README](analysis/multi_dendrites_pipeline/README.md) |
 | Soma/bouton | analysis/soma_bouton_pipeline/run_soma_bouton_pipeline.py | [Soma/bouton README](analysis/soma_bouton_pipeline/README.md) · [Usage](analysis/soma_bouton_pipeline/USAGE.md) |
 | Staged cache graph | python -m analysis.cache_builders.run_pipeline | [Cache-builder guide](analysis/cache_builders/README.md) |
 | Sleep-state across days | analysis/sleep_state_across_days/sleep_state_across_days.py | [Sleep-state guide](docs/sleep_state_across_days/README.md) |

@@ -35,6 +35,7 @@ def load_or_build_incremental(
     apical_expids: Sequence[str],
     channel: int,
     explicit_locomotion_threshold: float | None,
+    all_rois_as_dendrites: bool = False,
     cache_path: Path,
     rebuild: bool = False,
     validate_existing_cache: bool = True,
@@ -45,6 +46,7 @@ def load_or_build_incremental(
         "repo_base": str(repo_base), "movie_expids": sorted(set(movie_expids)),
         "sleep_expids": sorted(set(sleep_expids)), "basal_expids": sorted(set(basal_expids)),
         "apical_expids": sorted(set(apical_expids)), "channel": channel,
+        "all_rois_as_dendrites": bool(all_rois_as_dendrites),
         "explicit_locomotion_threshold": explicit_locomotion_threshold,
     }
     old = None if rebuild or not cache_path.exists() else load_npz_cache(cache_path)
@@ -69,7 +71,13 @@ def load_or_build_incremental(
                 paths = impl.experiment_source_paths(repo_base, exp_id, channel)
                 conversion, source_exp, _ = impl.locate_conversion_file(repo_base, impl.derive_animal_id(exp_id), exp_id, prefer_same_day_source=exp_id in set(sleep_expids))
                 compartment = impl.resolve_experiment_compartment(exp_id, basal_expids, apical_expids, sleep_expids, same_day_source_exp_id=source_exp)
-                signature = impl.experiment_source_signature(paths, conversion, compartment, channel)
+                signature = impl.experiment_source_signature(
+                    paths,
+                    conversion,
+                    compartment,
+                    channel,
+                    multi_plane=all_rois_as_dendrites,
+                )
                 if signature != metadata.get("source_signature"):
                     rebuild_ids.add(str(exp_id))
             except Exception:
@@ -81,6 +89,7 @@ def load_or_build_incremental(
                 repo_base=repo_base, exp_id=exp_id, channel=channel, movie_expids=movie_expids,
                 sleep_expids=sleep_expids, basal_expids=basal_expids, apical_expids=apical_expids,
                 explicit_locomotion_threshold=explicit_locomotion_threshold,
+                all_rois_as_dendrites=all_rois_as_dendrites,
             )
         except Exception as exc:
             cache.setdefault("alerts", []).append(f"[ALERT] Failed to process {exp_id}: {exc}")

@@ -12,6 +12,7 @@
 | --- | --- |
 | Understand the complete data flow | [Workflow guide](docs/DATA_PROCESSING_AND_ANALYSIS_WORKFLOW.md) |
 | Run or modify dendrite/spine analysis | [Dendrite/spine guide](docs/dendrites_pipeline/README.md) |
+| Run or modify multiplane apical-dendrite analysis | [Multi-dendrites README](analysis/multi_dendrites_pipeline/README.md) |
 | Run or modify soma/bouton analysis | [Soma/bouton README](analysis/soma_bouton_pipeline/README.md) |
 | Run the staged cache graph | [Cache-builder guide](analysis/cache_builders/README.md) |
 | Inspect methods/statistics | [Methods guide](docs/methods/README.md) |
@@ -29,6 +30,12 @@
 - Figures: analysis/dendrites_pipeline/figures/
 - Posters: analysis/dendrites_pipeline/posters/
 - Demo builder: analysis/dendrites_pipeline/demo/sleep_demo_builder.py
+
+### Multi-dendrites
+
+- Pipeline: analysis/multi_dendrites_pipeline/
+- Configuration: pipeline_config.json, experiments.json, analysis_families.json
+- Additional families: cross-plane duplicate detection and putative-neuron grouping
 
 ### Soma/bouton
 

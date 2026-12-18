@@ -198,7 +198,7 @@ def build_processed_cache(config_path: Path, pipeline: str, source_cache_path: P
                 reusable_records[scope_key] = loaded
                 continue
         changed_expids.add(scope_key.split("|", 1)[0])
-    if pipeline == "dendrites":
+    if pipeline in {"dendrites", "multi_dendrites"}:
         records = _dendrite_records(_filter_source(source, changed_expids), config) if changed_expids else []
     elif pipeline == "soma_bouton":
         from analysis.soma_bouton_pipeline import soma_bouton_pipeline as impl
@@ -225,7 +225,7 @@ def build_processed_cache(config_path: Path, pipeline: str, source_cache_path: P
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pipeline", choices=("dendrites", "soma_bouton"), required=True)
+    parser.add_argument("--pipeline", choices=("dendrites", "multi_dendrites", "soma_bouton"), required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--source-cache", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

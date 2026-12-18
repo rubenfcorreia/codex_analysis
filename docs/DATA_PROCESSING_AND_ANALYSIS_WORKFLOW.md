@@ -168,6 +168,7 @@ signature is missing/stale, and only then inspect family-specific outputs.
 | Location | Role |
 | --- | --- |
 | `analysis/dendrites_pipeline/` | Main dendrite/spine workflow. |
+| `analysis/multi_dendrites_pipeline/` | Multiplane, apical-dendrite-only workflow with duplicate and putative-neuron grouping families. |
 | `analysis/soma_bouton_pipeline/` | Soma-versus-bouton workflow. |
 | `analysis/sleep_state_across_days/` | Independent sleep-state/across-days workflow. |
 | `analysis/pca_pipeline/` | Exploratory same-day PCA workflow. |
@@ -220,6 +221,7 @@ Membership is deliberately separate from processing settings.
 | File | Contents |
 | --- | --- |
 | `analysis/dendrites_pipeline/experiments.json` | `movie_expids`, `sleep_expids`, `basal_expids`, `apical_expids`. |
+| `analysis/multi_dendrites_pipeline/experiments.json` | Movie/sleep membership for multiplane apical-dendrite recordings. |
 | `analysis/soma_bouton_pipeline/experiments.json` | `movie_expids`, `sleep_expids`. |
 | `analysis/sleep_state_across_days/sleep_state_across_days_config.json` | `movie_expids`, `sleep_expids`, plus run paths. |
 | `analysis/pca_pipeline/pca_pipeline_config.json` | Explicit lists or automatic discovery from source configs. |
