@@ -7,7 +7,7 @@ from analysis.shared.analysis_families.registry import normalize_analysis_famili
 
 ANALYSIS_FAMILIES: List[str] = [
     "state",
-    "day_normalized_activity",
+    "day_normalized",
     "activity_probability",
     "basal_apical",
     "direct_trial_type_comparison",

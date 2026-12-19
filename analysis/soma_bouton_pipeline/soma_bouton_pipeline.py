@@ -104,7 +104,7 @@ from analysis.shared.plots.poster_ready import (
 )
 from analysis.shared.analysis_families.coincidence import build_bidirectional_coincidence_metrics, prepare_event_info, run_family as run_coincidence_family
 from analysis.shared.analysis_families.activity_probability import run_family as run_activity_probability_family
-from analysis.shared.analysis_families.day_normalized_activity import plot_summary as plot_day_normalized_activity, run_family as run_day_normalized_activity_family
+from analysis.shared.analysis_families.day_normalized import plot_summary as plot_day_normalized, run_family as run_day_normalized_family
 from analysis.shared.plots.coincidence import build_coincidence_example_figure_path, plot_coincidence_event_example_figure
 from analysis.shared.plots.visual_response import plot_visual_response_boxplot_figure, render_visual_response_entity_figures
 from analysis.shared.plots.dff_heatmaps import records_from_soma_contexts, render_dff_heatmaps
@@ -1625,7 +1625,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     correlation_family_enabled = _analysis_family_enabled(config, "correlation")
     lag_family_enabled = _analysis_family_enabled(config, "lag")
     activity_probability_family_enabled = _analysis_family_enabled(config, "activity_probability")
-    day_normalized_activity_family_enabled = _analysis_family_enabled(config, "day_normalized_activity")
+    day_normalized_family_enabled = _analysis_family_enabled(config, "day_normalized")
     if not correlation_family_enabled:
         correlation_types.clear()
     correlation_shuffle_seed = int(config.get("correlation_shuffle_seed", 12345))
@@ -1884,7 +1884,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                 if isinstance(table_rows, dict):
                     experiment_rows = list(table_rows.get("experiment_rows", []))
                     activity_rows = list(table_rows.get("activity_rows", []))
-                    day_normalized_activity_result = dict(table_rows.get("day_normalized_activity", {}))
+                    day_normalized_result = dict(table_rows.get("day_normalized", {}))
                     correlation_rows = list(table_rows.get("correlation_rows", []))
                     population_average_rows = list(table_rows.get("population_average_rows", []))
                     soma_pairwise_rows = list(table_rows.get("soma_pairwise_rows", []))
@@ -2405,7 +2405,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     activity_probability_rows = []
     activity_probability_summary_rows = []
     activity_probability_comparison_rows = []
-    day_normalized_activity_result = dict(locals().get("day_normalized_activity_result") or {})
+    day_normalized_result = dict(locals().get("day_normalized_result") or {})
     if activity_probability_family_enabled:
         with step_scope("activity-probability family", task="activity_probability"):
             for mode, mode_states in selected_states_by_mode.items():
@@ -2414,9 +2414,6 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                 activity_probability_rows.extend(family_result.get("activity_probability_rows", []))
                 activity_probability_summary_rows.extend(family_result.get("summary_rows", []))
                 activity_probability_comparison_rows.extend(family_result.get("comparison_rows", []))
-    if day_normalized_activity_family_enabled:
-        with step_scope("day-normalized activity family", task="day_normalized_activity"):
-            day_normalized_activity_result = run_day_normalized_activity_family(activity_rows, shuffle_n=shuffle_n)
     if pairwise_family_rows is None and correlation_family_enabled:
         step_message(f"ANALYSIS FAMILY correlation: {','.join(sorted(correlation_types)) or 'none'}")
         pairwise_scope_signatures = _family_scope_signatures(activity_rows)
@@ -2512,6 +2509,9 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             )
 
     activity_rows_with_cohort = _assign_visual_response_cohorts(activity_rows, visual_response_rows)
+    if day_normalized_family_enabled:
+        with step_scope("day-normalized family cohorts", task="day_normalized"):
+            day_normalized_result = run_day_normalized_family(activity_rows_with_cohort, shuffle_n=shuffle_n, state_order=list(dict.fromkeys(state for states in selected_states_by_mode.values() for state in states)))
     correlation_rows_with_cohort = _assign_visual_response_cohorts(correlation_rows, visual_response_rows)
     lag_rows_with_cohort = _assign_visual_response_cohorts(lag_rows, visual_response_rows)
     soma_pairwise_rows_with_cohort = assign_pairwise_visual_response_cohorts(soma_pairwise_rows, visual_response_rows)
@@ -2764,14 +2764,33 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             path = transition_root / f"state_transition_{table_name}_{scope}_{window_mode}.csv"
             write_csv_rows(path, grouped, sorted({key for row in grouped for key in row.keys()}))
 
-    if day_normalized_activity_result.get("roi_rows"):
-        for name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
-            rows = day_normalized_activity_result.get(name, [])
-            if rows:
-                _stage("writing csv", f"day_normalized_activity_{name}")
-                write_csv_rows(result_root / "csv" / f"day_normalized_activity_{name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
+    if day_normalized_result.get("available"):
+        family_root = result_root / "day_normalized"
+        for metric, metric_result in (day_normalized_result.get("metrics") or {}).items():
+            metric_root = family_root / str(metric)
+            for name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
+                rows = list(metric_result.get(name, []))
+                if rows:
+                    _stage("writing csv", f"day_normalized_{metric}_{name}")
+                    write_csv_rows(metric_root / f"day_normalized_{metric}_{name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
+            mixed = metric_result.get("mixed_model", {})
+            if isinstance(mixed, dict):
+                for response, rows in (mixed.get("summary_rows") or {}).items():
+                    if rows:
+                        write_csv_rows(metric_root / f"mixed_model_summary_{response}.csv", rows, sorted({key for row in rows for key in row.keys()}))
+                if mixed.get("contrast_rows"):
+                    write_csv_rows(metric_root / "mixed_model_contrasts.csv", mixed["contrast_rows"], sorted({key for row in mixed["contrast_rows"] for key in row.keys()}))
+                for cohort, cohort_model in (metric_result.get("cohort_mixed_models") or {}).items():
+                    if not isinstance(cohort_model, dict):
+                        continue
+                    cohort_root = metric_root / str(cohort)
+                    for response_name, rows in (cohort_model.get("summary_rows") or {}).items():
+                        if rows:
+                            write_csv_rows(cohort_root / f"mixed_model_summary_{response_name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
+                    if cohort_model.get("contrast_rows"):
+                        write_csv_rows(cohort_root / "mixed_model_contrasts.csv", cohort_model["contrast_rows"], sorted({key for row in cohort_model["contrast_rows"] for key in row.keys()}))
         if bool(config.get("generate_figures", True)):
-            plot_day_normalized_activity(day_normalized_activity_result, figure_root)
+            plot_day_normalized(day_normalized_result, family_root / "figures")
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
         write_csv_rows(result_root / "csv" / "state_activity_by_day.csv", activity_summary_rows, list(activity_summary_rows[0].keys()))
@@ -3970,7 +3989,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             "state_transition_trace_segments": transition_results.get("trace_segments", []),
             "state_transition_summary_rows": transition_results.get("summary_rows", []),
             "activity_summary_rows": activity_summary_rows,
-            "day_normalized_activity": day_normalized_activity_result,
+            "day_normalized": day_normalized_result,
             "state_comparison_summary_rows": state_comparison_summary_rows,
             "sleep_state_comparison_summary_rows": sleep_state_comparison_summary_rows,
             "roi_split_results": roi_split_results,

@@ -16568,13 +16568,37 @@ def write_analysis_outputs(
         state_csv = output_dir / "state_comparisons.csv"
         write_csv_rows(state_csv, state_rows, fieldnames)
         written_artifacts.append(report_relative_path(state_csv, output_dir))
-    day_result = results.get("day_normalized_activity", {}) if isinstance(results.get("day_normalized_activity", {}), dict) else {}
-    for table_name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
-        rows = list(day_result.get(table_name, []))
-        if rows:
-            path = output_dir / f"day_normalized_activity_{table_name}.csv"
-            write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
-            written_artifacts.append(report_relative_path(path, output_dir))
+    day_result = results.get("day_normalized", {}) if isinstance(results.get("day_normalized", {}), dict) else {}
+    for metric, metric_result in (day_result.get("metrics") or {}).items():
+        metric_root = output_dir / "day_normalized" / str(metric)
+        for table_name in ("roi_rows", "summary_rows", "comparison_rows", "omnibus_rows", "posthoc_rows"):
+            rows = list(metric_result.get(table_name, []))
+            if rows:
+                path = metric_root / f"day_normalized_{metric}_{table_name}.csv"
+                write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
+                written_artifacts.append(report_relative_path(path, output_dir))
+        mixed = metric_result.get("mixed_model", {})
+        if isinstance(mixed, dict):
+            for response_name, rows in (mixed.get("summary_rows") or {}).items():
+                if rows:
+                    path = metric_root / f"mixed_model_summary_{response_name}.csv"
+                    write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
+                    written_artifacts.append(report_relative_path(path, output_dir))
+            if mixed.get("contrast_rows"):
+                path = metric_root / "mixed_model_contrasts.csv"
+                write_csv_rows(path, mixed["contrast_rows"], sorted({key for row in mixed["contrast_rows"] for key in row.keys()}))
+            for cohort, cohort_model in (metric_result.get("cohort_mixed_models") or {}).items():
+                if not isinstance(cohort_model, dict):
+                    continue
+                cohort_root = metric_root / str(cohort)
+                for response_name, rows in (cohort_model.get("summary_rows") or {}).items():
+                    if rows:
+                        path = cohort_root / f"mixed_model_summary_{response_name}.csv"
+                        write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
+                if cohort_model.get("contrast_rows"):
+                    path = cohort_root / "mixed_model_contrasts.csv"
+                    write_csv_rows(path, cohort_model["contrast_rows"], sorted({key for row in cohort_model["contrast_rows"] for key in row.keys()}))
+                written_artifacts.append(report_relative_path(path, output_dir))
 
     transition_result = results.get("state_transitions", {}) if isinstance(results.get("state_transitions", {}), dict) else {}
     transition_event_rows = list(transition_result.get("event_rows", []))

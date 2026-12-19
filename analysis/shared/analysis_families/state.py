@@ -244,6 +244,7 @@ def activity_rows_for_context(
                 finite_trace = trace[np.isfinite(trace)]
                 full_day_mean = float(np.mean(finite_trace)) if finite_trace.size else float("nan")
                 events = _event_summary_for_trace(trace, time, mask)
+                full_day_events = _event_summary_for_trace(trace, time, np.ones(trace.shape, dtype=bool))
                 activity_status = roi_activity_status(trace, time, compartment, active_roi_filter, method=event_detection_method)
                 if activity_status["active_filter_enabled"] and not activity_status["is_active"]:
                     continue
@@ -282,6 +283,7 @@ def activity_rows_for_context(
                     "event_count": events["event_count"],
                     "event_active_frame_count": events["event_active_frame_count"],
                     "event_frequency_per_min": events["event_frequency_per_min"],
+                    "full_day_event_frequency_per_min": full_day_events["event_frequency_per_min"],
                     **activity_status,
                 }
                 if compartment == "soma":

@@ -121,7 +121,7 @@ def run_family(name: str, *args, **kwargs):
 
 def run_analysis_family(name, inputs, scope, config=None):
     from .contracts import AnalysisFamilyResult, AnalysisScope
-    from . import activity_probability, calcium_events, coincidence, mixed_model, state, visual_response
+    from . import activity_probability, calcium_events, coincidence, day_normalized, mixed_model, state, visual_response
     config = dict(config or {})
     rows = inputs.get("rows", []) if isinstance(inputs, dict) else inputs
     rows = [dict(row) for row in (rows or []) if isinstance(row, Mapping)]
@@ -140,6 +140,8 @@ def run_analysis_family(name, inputs, scope, config=None):
         raw = coincidence.run_family(rows)
     elif key == "visual_response":
         raw = visual_response.run_family(rows, cohort=str(config.get("cohort", "all")), response_metric=config.get("response_metric"))
+    elif key == "day_normalized":
+        raw = day_normalized.run_family(rows, shuffle_n=int(config.get("shuffle_n", 0) or 0), state_order=list(scope.selected_states))
     else:
         runner = _FAMILY_RUNNERS.get(key)
         if runner is None:

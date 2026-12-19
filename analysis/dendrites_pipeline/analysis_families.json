@@ -1,7 +1,7 @@
 {
   "_comment": "Enabled analysis families and family-specific execution settings.",
   "families": {
-    "day_normalized_activity": {
+    "day_normalized": {
       "enabled": true,
       "cache": true,
       "results": true,
