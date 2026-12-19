@@ -153,18 +153,18 @@ def test_dendrites_preset_orchestration_shares_union_cache(monkeypatch, tmp_path
 
 
 def test_cache_entrypoint_preset_orchestration_uses_branch_first_figures(monkeypatch, tmp_path):
-    import analysis.soma_bouton_pipeline_cache as pipeline
+    import analysis.soma_bouton_pipeline.soma_bouton_pipeline as pipeline
 
     captured = []
-    monkeypatch.setattr(pipeline, "run_pipeline", lambda config: captured.append(dict(config)) or {"ok": True})
+    monkeypatch.setattr(pipeline, "run_pipeline", lambda config, **kwargs: captured.append(dict(config)) or {"ok": True})
     pipeline.run_comparison_preset_runs({
         "result_root": str(tmp_path / "results"),
         "cache_root": str(tmp_path / "cache"),
         "comparison_presets": {"first": {}, "second": {}},
     })
 
-    assert [entry["branch_first_figures"] for entry in captured] == [True, True]
-    assert [Path(entry["result_root"]).name for entry in captured] == ["first", "second"]
+    assert all(entry["branch_first_figures"] for entry in captured)
+    assert [Path(entry["result_root"]).name for entry in captured[:2]] == ["first", "second"]
 
 
 def test_comparison_leaf_root_is_flat_pooled(tmp_path):

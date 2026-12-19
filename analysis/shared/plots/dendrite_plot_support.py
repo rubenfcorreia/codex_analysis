@@ -54,6 +54,7 @@ from analysis.shared.analysis_families.coincidence import annotate_spine_event_i
 from analysis.shared.analysis_families.splits import require_split_groups, scope_split_rows
 from analysis.shared.shared_calcium_response import visual_response_is_responsive
 from analysis.shared.analysis_families.common_helpers import build_event_info as _shared_build_event_info
+from analysis.shared.series_io import extract_series_bundle as _shared_extract_series_bundle
 from analysis.shared.analysis_families.shared_metrics import (
     DEFAULT_EVENT_DETECTION_METHOD,
     DEFAULT_VISUAL_RESPONSE_METRIC,
@@ -197,7 +198,7 @@ try:
     from matplotlib.lines import Line2D
 except Exception:
     plt = None
-from poster_plotting import (
+from analysis.shared.plots.poster_plotting import (
     POSTER_DPI,
     POSTER_FONT_SIZE,
     POSTER_LABEL_SIZE,
@@ -9667,29 +9668,8 @@ def extract_calcium_bundle(path: Path) -> Tuple[np.ndarray, np.ndarray, Dict[str
         raise ValueError(f"Unexpected calcium bundle shape in {path}: {bundle.shape}")
     raise TypeError(f"Unexpected calcium bundle type in {path}: {type(bundle).__name__}")
 def extract_series_bundle(path: Path, signal_priority: Sequence[str]) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    bundle = read_pickle(path)
-    if isinstance(bundle, dict):
-        t = find_first_key(bundle, ["t", "time", "timeline"])
-        series = find_first_key(bundle, signal_priority)
-        if series is None:
-            numeric_candidates = [v for v in bundle.values() if isinstance(v, (list, tuple, np.ndarray))]
-            if not numeric_candidates:
-                raise KeyError(f"Cannot find usable series in {path}")
-            series = numeric_candidates[0]
-        series_arr = np.asarray(series, dtype=float)
-        if t is None:
-            t_arr = np.arange(series_arr.size, dtype=float)
-        else:
-            t_arr = np.asarray(t, dtype=float)
-        return t_arr, series_arr, bundle
-    if isinstance(bundle, np.ndarray):
-        bundle = np.asarray(bundle, dtype=float)
-        if bundle.ndim == 1:
-            return np.arange(bundle.size, dtype=float), bundle, {"series": bundle}
-        if bundle.ndim == 2 and bundle.shape[0] == 2:
-            return np.asarray(bundle[0], dtype=float), np.asarray(bundle[1], dtype=float), {"t": bundle[0], "series": bundle[1]}
-        raise ValueError(f"Unexpected series bundle shape in {path}: {bundle.shape}")
-    raise TypeError(f"Unexpected series bundle type in {path}: {type(bundle).__name__}")
+    """Compatibility export for the shared time-series loader."""
+    return _shared_extract_series_bundle(path, signal_priority)
 def extract_sleep_state_bundle(path: Path) -> Dict[str, Any]:
     bundle = read_pickle(path)
     if not isinstance(bundle, dict):

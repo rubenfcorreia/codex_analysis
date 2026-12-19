@@ -1,6 +1,6 @@
 {
-  "_comment": "Compact demo recipe for analysis/main_pipeline/sleep_demo_builder.py. Keep the experiments you want and edit only the response blocks you care about.",
-  "_usage": "python3 /home/rubencorreia/code/codex_analysis/analysis/main_pipeline/sleep_demo_builder.py build --recipe /home/rubencorreia/code/codex_analysis/analysis/main_pipeline/sleep_dendrite_spine_custom_demo_spec.json --output-dir /tmp/sleep_codex_custom_demo",
+  "_comment": "Historical demo recipe retained for provenance; use analysis/demo_pipeline for new demos.",
+  "_usage": "Historical command; use python -m analysis.demo_pipeline for new demos.",
   "repo_subdir": "custom_demo_repository",
   "user_id": "demo_user",
   "analysis_families": [

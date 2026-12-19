@@ -173,7 +173,7 @@ try:
     from matplotlib.lines import Line2D
 except Exception:
     plt = None
-from poster_plotting import (
+from analysis.shared.plots.poster_plotting import (
     POSTER_DPI,
     POSTER_FONT_SIZE,
     POSTER_LABEL_SIZE,

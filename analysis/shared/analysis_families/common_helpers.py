@@ -9,6 +9,7 @@ import numpy as np
 from scipy import stats
 
 from analysis.compartment_common import find_first_key, read_pickle
+from analysis.shared.series_io import extract_series_bundle
 from analysis.shared.state_utils import canonical_state_label, combined_movie_state_label
 from analysis.shared.analysis_families.shared_metrics import (
     EVENT_DETECTION_METHODS,
@@ -96,25 +97,6 @@ def interpolate_series(target_t: np.ndarray, source_t: np.ndarray, source_y: np.
     # Samples outside the measured auxiliary-signal range are unknown.
     # Do not turn missing wheel data into an artificial constant speed.
     return np.interp(target, source_t, source_y, left=np.nan, right=np.nan)
-
-
-def extract_series_bundle(path: Path, signal_priority: Sequence[str]) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    bundle = read_pickle(path)
-    if isinstance(bundle, Mapping):
-        time = find_first_key(bundle, ["t", "time", "timeline"])
-        series = find_first_key(bundle, signal_priority)
-        if series is None:
-            candidates = [value for value in bundle.values() if isinstance(value, (list, tuple, np.ndarray))]
-            if not candidates:
-                raise KeyError(f"No numeric series found in {path}")
-            series = candidates[0]
-        values = np.asarray(series, dtype=float)
-        axis = np.arange(values.size, dtype=float) if time is None else np.asarray(time, dtype=float)
-        return axis, values, dict(bundle)
-    values = np.asarray(bundle, dtype=float)
-    if values.ndim == 1:
-        return np.arange(values.size, dtype=float), values, {"series": values}
-    raise TypeError(f"Unexpected series bundle type in {path}")
 
 
 def choose_locomotion_threshold(explicit_threshold: Optional[float], thresholds: Sequence[float], wheel: Optional[np.ndarray]) -> float:

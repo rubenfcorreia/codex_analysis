@@ -18,7 +18,7 @@ try:
 except Exception:  # pragma: no cover - matplotlib is required for the real run
     plt = None
 
-from poster_plotting import POSTER_DPI
+from analysis.shared.plots.poster_plotting import POSTER_DPI
 
 MAIN_PIPELINE_DIR = Path(__file__).resolve().parents[1]
 ROOT_DIR = Path(__file__).resolve().parents[3]

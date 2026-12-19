@@ -16,7 +16,7 @@ from scipy import stats
 from analysis.shared.plots.figure_io import save_figure
 from analysis.shared.shared_calcium_response import build_state_masks_movie, choose_locomotion_threshold, extract_cut_neural_bundle, find_first_key, load_visual_response_cut_data, read_pickle, visual_response_trial_group
 from analysis.compartment_common import pick_state_bundle
-from poster_plotting import (
+from analysis.shared.plots.poster_plotting import (
     POSTER_FONT_SIZE,
     POSTER_LABEL_SIZE,
     POSTER_LEGEND_SIZE,

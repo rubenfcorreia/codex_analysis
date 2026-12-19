@@ -17,7 +17,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 import numpy as np
 
 from analysis.compartment_common import ensure_dir, read_pickle
-from analysis.dendrites_pipeline.dendrites_pipeline import extract_series_bundle
+from analysis.shared.series_io import extract_series_bundle
 from analysis.shared.analysis_families.core import build_experiment_context, shared_time_axis
 from analysis.shared.analysis_families.state import state_masks_for_context
 from analysis.shared.state_utils import derive_animal_id, derive_date, make_day_id

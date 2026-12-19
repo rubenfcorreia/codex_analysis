@@ -30,7 +30,7 @@ try:
 except Exception:  # pragma: no cover - matplotlib is required for the real figure generation
     plt = None
 
-from poster_plotting import (
+from analysis.shared.plots.poster_plotting import (
     POSTER_FONT_SIZE,
     POSTER_LABEL_SIZE,
     POSTER_LEGEND_SIZE,
