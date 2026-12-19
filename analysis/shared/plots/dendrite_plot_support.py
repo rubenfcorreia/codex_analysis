@@ -13219,11 +13219,17 @@ def _direct_trial_type_trial_response(cut_arr: np.ndarray, roi_index: int, trial
     if trial_values.size == 0:
         return float("nan"), 0
     return float(np.nanmean(trial_values)), int(trial_values.size)
-def build_direct_trial_type_comparison_table(cache: Dict[str, Any], state_labels: Sequence[str], scope_keys: Optional[Sequence[str]] = None) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    experiments = cache.get("experiments", {})
+def build_direct_trial_type_comparison_table(
+    cache: Dict[str, Any],
+    state_labels: Sequence[str],
+    scope_keys: Optional[Sequence[str]] = None,
+    source_cache: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    source = source_cache if isinstance(source_cache, dict) else cache
+    experiments = source.get("experiments", {})
     allowed_scopes = {str(value) for value in (scope_keys or [])}
     animals = cache.get("animals", {})
-    movie_expids = set(parse_list_argument(cache.get("config", {}).get("movie_expids")))
+    movie_expids = set(parse_list_argument(source.get("config", {}).get("movie_expids")))
     if not movie_expids:
         movie_expids = {str(exp_id) for exp_id, exp_meta in experiments.items() if exp_meta.get("trial_rows")}
     state_labels = [str(state) for state in state_labels if str(state) and str(state) in MOVIE_STATE_LABELS]
@@ -13637,6 +13643,7 @@ def run_direct_trial_type_comparison(
     split_membership_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     scope_keys: Optional[Sequence[str]] = None,
     reused_table_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    source_cache: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     selection = cache.get("config", {}) if isinstance(cache.get("config", {}), dict) else {}
     selected_states = [str(state) for state in (state_comparison_states or []) if str(state) in MOVIE_STATE_LABELS]
@@ -13660,13 +13667,14 @@ def run_direct_trial_type_comparison(
         "movie_trial_types": list(infer_movie_trial_types_from_states(selected_states)),
         "analysis_unit": str(cache.get("analysis_unit", "day")),
         "source_config_hash": str(cache.get("config_hash", "")),
+        "source_cache_signature": source_cache_signature(source_cache) if isinstance(source_cache, dict) else "",
     }
     cached_table = load_cached_analysis_table(cache, "direct_trial_type_table", expected_meta=table_meta, rebuild=rebuild_requested)
     if cached_table is not None:
         table_rows = list(cached_table.get("table_rows", []))
         table_checks = dict(cached_table.get("table_checks", {}))
     else:
-        built_rows, table_checks = build_direct_trial_type_comparison_table(cache, selected_states, scope_keys=scope_keys)
+        built_rows, table_checks = build_direct_trial_type_comparison_table(cache, selected_states, scope_keys=scope_keys, source_cache=source_cache)
         table_rows = [dict(row) for row in (reused_table_rows or [])] + list(built_rows)
         store_cached_analysis_table(cache, "direct_trial_type_table", table_rows, table_checks, meta=table_meta)
     split_group_order: List[str | None] = []
@@ -14677,19 +14685,27 @@ def run_mixed_model_analysis(
     state_comparison_states = list(state_comparison_states) if state_comparison_states is not None else list(PRIMARY_QUIET_STATES)
     basal_apical_states = list(basal_apical_states) if basal_apical_states is not None else list(DEFAULT_BASAL_APICAL_STATES)
     p_value_source = normalize_mixed_model_contrast_p_source(mixed_model_contrast_p_source)
+    has_spines = any(
+        bool(dendrite_record.get("spines"))
+        for animal_entry in cache.get("animals", {}).values()
+        if isinstance(animal_entry, dict)
+        for dendrite_record in animal_entry.get("dendrites", {}).values()
+        if isinstance(dendrite_record, dict)
+    )
+    response_names = ["mean_dendrite_activity", "dendrite_event_frequency_per_min"]
+    if has_spines:
+        response_names.extend([
+            "mean_spine_activity_per_dendrite",
+            "spine_event_frequency_per_min",
+            "coincident_event_frequency_per_min",
+            "noncoincident_event_frequency_per_min",
+        ])
     def empty_branch(state_pair_states: Sequence[str], basal_apical_state_subset: Sequence[str], visual_response_cohort: Optional[str] = None) -> Dict[str, Any]:
         return {
             "available": bool(MixedLM is not None),
             "p_value_source": p_value_source,
             "p_value_source_requested": p_value_source,
-            "summary_rows": {
-                "mean_dendrite_activity": [],
-                "mean_spine_activity_per_dendrite": [],
-                "dendrite_event_frequency_per_min": [],
-                "spine_event_frequency_per_min": [],
-                "coincident_event_frequency_per_min": [],
-                "noncoincident_event_frequency_per_min": [],
-            },
+            "summary_rows": {response: [] for response in response_names},
             "contrast_rows": [],
             "validation_rows": [],
             "designs": {},
@@ -14736,7 +14752,7 @@ def run_mixed_model_analysis(
         basal_apical_pairs = [{"kind": "basal_apical", "state": state} for state in branch_basal_apical_states]
         visual_response_pairs = [{"kind": "visual_response_cohort"}] if any(str(row.get("visual_response_cohort") or "nonresponsive") == "responsive" for row in filtered_rows) and any(str(row.get("visual_response_cohort") or "nonresponsive") == "nonresponsive" for row in filtered_rows) else []
         contrast_specs = state_pairs + basal_apical_pairs + visual_response_pairs
-        for response in ["mean_dendrite_activity", "mean_spine_activity_per_dendrite", "dendrite_event_frequency_per_min", "spine_event_frequency_per_min", "coincident_event_frequency_per_min", "noncoincident_event_frequency_per_min"]:
+        for response in response_names:
             result = run_mixed_model_family(
                 filtered_rows,
                 response,
@@ -18402,11 +18418,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--demo-spec", type=Path, help="Optional JSON file describing custom demo characteristics")
     return parser
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(
+    argv: Optional[Sequence[str]] = None,
+    *,
+    config_override: Optional[Mapping[str, Any]] = None,
+    config_path_override: Optional[Path] = None,
+) -> int:
     # Parse the config, merge overrides, then run the cache build and analysis stages.
     parser = build_arg_parser()
     args = parser.parse_args(argv)
-    file_config = load_config_file(args.config)
+    file_config = dict(config_override) if config_override is not None else load_config_file(config_path_override or args.config)
     cli_config = {
         "user_id": args.user_id,
         "repo_base": str(args.repo_base) if args.repo_base else None,
@@ -18449,6 +18470,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "rebuild": True if args.rebuild else None,
     }
     config = merge_cli_config(cli_config, file_config)
+    pipeline_name = str(config.get("analysis_name") or config.get("pipeline", {}).get("name") or "dendrites_pipeline")
     if config.get("comparison_presets"):
         if run_comparison_preset_subprocesses(config):
             return 0
@@ -18874,7 +18896,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             results["analysis_mode"] = "full"
     results["config"] = source_cache.get("config", {})
     results["job_spec"] = AnalysisJobSpec(
-        pipeline=str(config.get("analysis_name") or "dendrites_pipeline"),
+        pipeline=pipeline_name,
         split_type="batches",
         state_basis="overall",
         analysis_type=str(config.get("comparison_preset_name") or "default"),
@@ -18988,7 +19010,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     results["stage_timings"] = get_stage_timings()
     timing_report_path = output_dir / "timing_report.json"
     timing_report_path.write_text(json.dumps(jsonable({
-        "pipeline": "dendrites_pipeline",
+        "pipeline": pipeline_name,
         "comparison_preset_name": str(config.get("comparison_preset_name") or "default"),
         "stages": results["stage_timings"],
     }), indent=2, sort_keys=True))
@@ -19074,7 +19096,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     configured_general_root = results.get("run_parameters", {}).get("general_output_root") if isinstance(results.get("run_parameters", {}), dict) else None
     if configured_general_root and bool(results.get("run_parameters", {}).get("generate_shared_general_figures", False)):
         write_manifest(Path(configured_general_root), {
-            "pipeline": "dendrites_pipeline",
+            "pipeline": pipeline_name,
             "generated_by_preset": results.get("run_parameters", {}).get("comparison_preset_name", "default"),
             "output_root": str(configured_general_root),
             "output_artifacts": collect_output_artifacts(Path(configured_general_root)),

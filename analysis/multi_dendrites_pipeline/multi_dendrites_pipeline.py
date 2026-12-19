@@ -14,7 +14,8 @@ import numpy as np
 
 from analysis.cache_builders.common import dependency_signature
 from analysis.shared.cache_utils import load_npz_cache, save_npz_cache
-from analysis.dendrites_pipeline import dendrites_pipeline as dendrites_impl
+from analysis.shared.cache_config import normalize_staged_config
+from analysis.shared.plots.dendrite_plot_support import main as shared_pipeline_main
 
 
 FAMILY_SCHEMA = "multi_dendrites_families_v4"
@@ -613,16 +614,18 @@ def run_grouping_families(config: Mapping[str, Any], source_cache_path: Path, fa
 def main(argv: Sequence[str] | None = None, *, config_override: Mapping[str, Any] | None = None, config_path_override: Path | None = None) -> int:
     config_path = config_path_override or Path("analysis/multi_dendrites_pipeline/pipeline_config.json")
     with Path(config_path).open() as handle:
-        config = json.load(handle)
-    if config_override:
-        config = dict(config_override)
+        raw_config = json.load(handle)
+    config = dict(config_override) if config_override else normalize_staged_config(raw_config, pipeline="multi_dendrites", base_dir=Path(config_path).parent)
+    config["pipeline"] = {**dict(config.get("pipeline") or {}), "name": "multi_dendrites"}
+    config["analysis_name"] = "multi_dendrites_pipeline"
     config["all_rois_as_dendrites"] = True
     config.setdefault("channel", 0)
-    dendrites_dir = str(Path(dendrites_impl.__file__).resolve().parent)
-    if dendrites_dir not in sys.path:
-        sys.path.insert(0, dendrites_dir)
-    status = dendrites_impl.main(argv, config_override=config, config_path_override=Path(config_path))
-    source_cache = Path(str(config.get("cache_path")))
+    multi_dir = str(Path(__file__).resolve().parent)
+    if multi_dir not in sys.path:
+        sys.path.insert(0, multi_dir)
+    status = shared_pipeline_main(argv, config_override=config, config_path_override=Path(config_path))
+    source_cache_path = config.get("cache_path") or (Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "analysis" / "cache" / "source_cache.npz")
+    source_cache = Path(str(source_cache_path))
     family_root = Path(str((config.get("cache_paths", {}) or {}).get("for_analysis") or Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "cache"))
     family_cache = family_root / "multi_dendrites_families.npz"
     summary = run_grouping_families(config, source_cache, family_cache, plots_only=bool(config.get("plots_only", False))) if source_cache.exists() else {"status": "source_cache_missing"}
