@@ -624,7 +624,12 @@ def main(argv: Sequence[str] | None = None, *, config_override: Mapping[str, Any
     if multi_dir not in sys.path:
         sys.path.insert(0, multi_dir)
     status = shared_pipeline_main(argv, config_override=config, config_path_override=Path(config_path))
-    source_cache_path = config.get("cache_path") or (Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "analysis" / "cache" / "source_cache.npz")
+    source_cache_root = (config.get("cache_paths") or {}).get("source")
+    source_cache_path = config.get("cache_path") or (
+        Path(source_cache_root) / "source_cache.npz"
+        if source_cache_root
+        else Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "analysis" / "cache" / "source" / "source_cache.npz"
+    )
     source_cache = Path(str(source_cache_path))
     family_root = Path(str((config.get("cache_paths", {}) or {}).get("for_analysis") or Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "cache"))
     family_cache = family_root / "multi_dendrites_families.npz"

@@ -6,6 +6,7 @@ from analysis.multi_dendrites_pipeline.analysis_families.core import (
     STATE_METRIC_NAMES,
     normalize_analysis_families,
 )
+from analysis.shared.plots.dendrite_plot_support import ALL_REQUESTED_STATES
 
 
 def test_multi_launcher_uses_shared_runtime_not_dendrites_launcher():
@@ -33,3 +34,11 @@ def test_multi_state_metrics_are_dendrite_only():
 def test_all_states_preset_retains_rem():
     presets = json.loads(Path("analysis/comparison_presets.json").read_text())["presets"]
     assert "rem" in presets["all_states"]["state_comparison_states"]
+
+
+def test_enabled_presets_use_known_state_labels():
+    presets = json.loads(Path("analysis/comparison_presets.json").read_text())["presets"]
+    allowed = set(ALL_REQUESTED_STATES)
+    for preset in presets.values():
+        if preset.get("enabled", True):
+            assert set(preset["state_comparison_states"]).issubset(allowed)

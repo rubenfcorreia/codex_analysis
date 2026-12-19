@@ -278,6 +278,13 @@ DEFAULT_REVIEW_FIGURES_DIR = ROOT_DIR / DEFAULT_REVIEW_FIGURES_DIRNAME
 # These labels are reused everywhere so the cache, analysis, and plots stay aligned.
 MOVIE_TRIAL_TYPES = ["blank", "grating", "zebra", "movies"]
 SLEEP_STATE_LABELS = ["active_awake", "quiet_awake", "nrem", "rem"]
+PUPIL_NREM_STATE_LABELS = [
+    "nrem_pupil_extra_small",
+    "nrem_pupil_small",
+    "nrem_pupil_medium",
+    "nrem_pupil_big",
+    "nrem_pupil_extra_big",
+]
 SPINE_COACTIVITY_ANCHOR_STATE = "quiet_awake_movies"
 SPINE_COACTIVITY_QUIET_ANCHOR_SELECTION_FIELD = "quiet_awake_movies_selected"
 DEFAULT_SPINE_COACTIVITY_ABS_THRESHOLD = 0.05
@@ -443,6 +450,7 @@ PRIMARY_QUIET_STATES = [
 ALL_REQUESTED_STATES = [
     *MOVIE_STATE_LABELS,
     *SLEEP_STATE_LABELS,
+    *PUPIL_NREM_STATE_LABELS,
 ]
 # Basal/apical comparisons default to all requested states, but callers can still override them.
 DEFAULT_BASAL_APICAL_STATES = list(ALL_REQUESTED_STATES)
@@ -18225,6 +18233,9 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config.update(overrides)
         preset_config["comparison_preset_name"] = preset_name
         preset_config["output_dir"] = str(preset_output_dir)
+        # A preset output directory is itself the stable analysis root.  This
+        # prevents the child run from adding a second ``analysis/`` segment.
+        preset_config["analysis_output_dir"] = str(preset_output_dir)
         preset_config["cache_path"] = str(shared_cache_path)
         preset_config["analysis_run_cache_path"] = str(preset_cache_path)
         preset_config["analysis_results_cache_path"] = None
@@ -18248,10 +18259,20 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
             preset_results_cache_path = analysis_results_cache_path(preset_cache_path)
             preset_family_stage = family_results_cache_stage_for_selection(preset_config.get("analysis_families"))
             preset_family_cache_path = family_results_cache_path(preset_cache_path, preset_family_stage)
+            # Accept caches produced before preset directories became direct
+            # analysis roots, so a results-only rerun can reuse them.
+            legacy_cache_dir = base_output_dir / "analysis" / safe_name / DEFAULT_CACHE_DIRNAME
+            legacy_results_candidates = sorted(legacy_cache_dir.glob("*_analysis_results_cache.npz"))
+            legacy_family_candidates = sorted((legacy_cache_dir / "results").glob("*_results_cache.npz"))
             if not preset_results_cache_path.exists() and not preset_family_cache_path.exists():
-                raise FileNotFoundError(
-                    f"plots_only requires a valid analysis or family-results cache for preset {preset_name}: " f"{preset_results_cache_path} or {preset_family_cache_path}. Run the analysis pass first."
-                )
+                if legacy_results_candidates or legacy_family_candidates:
+                    preset_config["analysis_results_cache_path"] = str(
+                        legacy_results_candidates[0] if legacy_results_candidates else legacy_family_candidates[0]
+                    )
+                else:
+                    raise FileNotFoundError(
+                        f"plots_only requires a valid analysis or family-results cache for preset {preset_name}: " f"{preset_results_cache_path} or {preset_family_cache_path}. Run the analysis pass first."
+                    )
         preset_config["plots_only_include_supporting_figures"] = True
         preset_config["generate_poster_ready_figures"] = False
         preset_config["generate_shared_general_figures"] = bool(generate_once and not preset_config.get("plots_only"))
