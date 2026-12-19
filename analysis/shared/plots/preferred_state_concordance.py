@@ -16,6 +16,8 @@ def plot_preferred_state_concordance(results: Dict[str, Any], fig_dir: Path, *, 
     family = results.get("preferred_state_concordance", {})
     rows = family.get("confusion_rows", []) if isinstance(family, dict) else []
     dendrite_rows = family.get("dendrite_rows", []) if isinstance(family, dict) else []
+    if not rows or not dendrite_rows:
+        return None
     states = list(family.get("state_labels", [])) if isinstance(family, dict) else []
     states = states or sorted({str(row.get("dendrite_preferred_state")) for row in rows} | {str(row.get("spine_preferred_state")) for row in rows})
     if not states:

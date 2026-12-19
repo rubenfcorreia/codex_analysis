@@ -8,6 +8,6 @@
     "correlation": {"enabled": true, "cache": true, "results": true, "plots": true, "scope": "expid_day", "aggregate": "pooled"},
     "matrix_similarity": {"enabled": true, "cache": true, "results": true, "plots": true, "scope": "expid_day", "aggregate": "pooled"},
     "mixed_model": {"enabled": true, "cache": true, "results": true, "plots": true, "scope": "expid_day", "aggregate": "pooled"},
-    "preferred_state_concordance": {"enabled": true, "cache": true, "results": true, "plots": true, "scope": "expid_day", "aggregate": "pooled"}
+    "preferred_state_concordance": {"enabled": false, "cache": true, "results": true, "plots": true, "scope": "expid_day", "aggregate": "pooled"}
   }
 }
