@@ -16550,7 +16550,7 @@ def write_analysis_outputs(
                 written_artifacts.append(report_relative_path(path, output_dir))
             roi_metrics_path = plot_roi_metrics_figure(
                 results,
-                Path(configured_general_root) / "roi_metrics",
+                Path(run_params.get("general_figure_root") or configured_general_root) / "roi_metrics",
             )
             if roi_metrics_path:
                 results["roi_metrics_figure"] = roi_metrics_path
@@ -16646,7 +16646,9 @@ def write_analysis_outputs(
                         leaf_results[f"mixed_model_visual_response_{cohort_name}_selected_state"] = cohort_model
                 leaf_output_dir = branch_leaf_root(branch_root, branch_name, basis_name)
                 if figure_root is not None:
-                    figure_tree_root = Path(figure_root).parents[1]
+                    # figure_root is the current branch/basis leaf.
+                    # Its parent is the canonical figures tree.
+                    figure_tree_root = Path(figure_root).parent
                 else:
                     # Comparison analysis and figure trees are siblings.  A
                     # missing parent figure root must not make recursive leaf
@@ -18320,9 +18322,10 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config["shared_shuffle_cache_rebuild"] = preset_rebuild
         preset_config["branch_first_output_root"] = str(preset_output_dir)
         preset_config["branch_first_figures"] = True
-        preset_config["figure_output_dir"] = str(branch_leaf_figure_root(preset_output_dir, "pooled", "all"))
+        preset_config["figure_output_dir"] = str(branch_leaf_figure_root(preset_output_dir / "figures", "pooled", "all"))
         preset_config["generate_visual_response_entity_figures"] = preset_index == 0 and not bool(preset_config.get("plots_only"))
         preset_config["general_output_root"] = str(base_output_dir / "general")
+        preset_config["general_figure_root"] = str(base_output_dir / "figures" / "general")
         preset_config["union_state_labels_by_mode"] = union_states_by_mode
         preset_config["union_rows_cache_builder"] = generate_once
         preset_config["generate_shared_general_outputs"] = generate_once
@@ -19009,6 +19012,7 @@ def main(
         },
         "transition_analysis": dict(config.get("transition_analysis") or {}),
         "general_output_root": str(config.get("general_output_root")) if config.get("general_output_root") else None,
+        "general_figure_root": str(config.get("general_figure_root")) if config.get("general_figure_root") else None,
         "poster_ready_only": bool(config.get("poster_ready_only")),
         "analysis_run_cache_path": str(analysis_run_cache_path),
         "shared_union_rows_cache_path": str(union_cache_path),
