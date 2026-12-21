@@ -97,6 +97,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
         elif not explicit_names:
             config["comparison_preset_names"] = enabled_names
         config["_comparison_preset_library_selection"] = True
+        config["_comparison_preset_default_selection"] = not explicit_names
 
     # Keep the long, pipeline-specific family registry outside the main config.
     family_settings = {}
