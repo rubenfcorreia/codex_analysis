@@ -16468,9 +16468,13 @@ def validate_generated_figure_paths(results: Mapping[str, Any]) -> Dict[str, Any
     visit(results)
     invalid = []
     for raw_path in sorted(set(candidates)):
-        parts = set(Path(raw_path).parts)
+        # Configured output roots may contain a relative analysis/..
+        # segment. Validate the normalized filesystem location, not the raw
+        # spelling of the path.
+        normalized_path = Path(raw_path).resolve()
+        parts = set(normalized_path.parts)
         if "analysis" in parts or "figures" not in parts:
-            invalid.append(raw_path)
+            invalid.append(str(normalized_path))
     status = "valid" if not invalid else "invalid_output_path"
     report = {"status": status, "checked": len(set(candidates)), "invalid_paths": invalid}
     results["figure_path_validation"] = report
