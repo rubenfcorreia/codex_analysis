@@ -1869,6 +1869,7 @@ def write_state_mixed_model_poster_figure(
     mixed_model_contrast_p_source: str = "classical",
     responsive_state_sample_sizes: Mapping[str, int] | None = None,
     nonresponsive_state_sample_sizes: Mapping[str, int] | None = None,
+    response_label: str = 'Mean response',
 ) -> Optional[str]:
     if plt is None:
         return None
@@ -2083,7 +2084,7 @@ def write_state_mixed_model_poster_figure(
                 apical_values=apical_values,
                 state_order=boxplot_state_order,
                 title=f"{cohort_label} {title.lower()}",
-                ylabel="Mean response",
+                ylabel=response_label,
                 cohort_label=cohort_label,
                 significant_states=sorted(significant_states),
             )
@@ -2120,7 +2121,7 @@ def write_state_mixed_model_poster_figure(
                 values,
                 present_state_order,
                 title=f"{cohort_label} {title.lower()}",
-                ylabel="Mean response",
+                ylabel=response_label,
                 cohort_label=cohort_label,
                 significance_flags=[_state_matches_any(state, sorted(significant_states)) for state in present_state_order],
                 sample_sizes=(responsive_state_sample_sizes if cohort_label == "responsive" else nonresponsive_state_sample_sizes) or {state: int(len(_finite_array(values.get(state, [])))) for state in present_state_order},

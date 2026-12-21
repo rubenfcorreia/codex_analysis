@@ -2797,7 +2797,11 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                     if cohort_model.get("contrast_rows"):
                         write_csv_rows(cohort_root / "mixed_model_contrasts.csv", cohort_model["contrast_rows"], sorted({key for row in cohort_model["contrast_rows"] for key in row.keys()}))
         if bool(config.get("generate_figures", True)):
-            plot_day_normalized(day_normalized_result, family_root / "figures")
+            plot_day_normalized(
+                day_normalized_result,
+                family_root / "figures",
+                poster_output_dir=result_root / "figures" / "poster_ready",
+            )
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
         write_csv_rows(result_root / "csv" / "state_activity_by_day.csv", activity_summary_rows, list(activity_summary_rows[0].keys()))
@@ -3100,13 +3104,13 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     if bool(config.get("generate_poster_ready_figures", True)):
         poster_output_dir = ensure_dir((resolve_repo_path(config["comparison_output_root"], repo_root) / "figures" / "poster_ready") if config.get("comparison_output_root") else (layout.run_root / "figures" / "poster_ready"))
 
-        def _state_values_from_rows(rows: Sequence[Dict[str, Any]]) -> Dict[str, List[float]]:
+        def _state_values_from_rows(rows: Sequence[Dict[str, Any]], value_key: str = "mean") -> Dict[str, List[float]]:
             grouped: Dict[str, Dict[str, List[float]]] = {}
             for row in rows:
                 state = canonical_state_label(row.get("state") or row.get("state_label") or row.get("state_display") or "")
                 if not state:
                     continue
-                value = row.get("mean")
+                value = row.get(value_key)
                 try:
                     value_f = float(value)
                 except Exception:
@@ -3266,6 +3270,27 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                 )
                 if mixed_path:
                     poster_ready_figures.append(str(mixed_path))
+                frequency_responsive_values = _state_values_from_rows(responsive_rows, "event_frequency_per_min")
+                frequency_nonresponsive_values = _state_values_from_rows(nonresponsive_rows, "event_frequency_per_min")
+                if frequency_responsive_values or frequency_nonresponsive_values:
+                    frequency_path = write_state_mixed_model_poster_figure(
+                        output_dir=mixed_dir,
+                        entity_label=compartment,
+                        responsive_state_values=frequency_responsive_values,
+                        nonresponsive_state_values=frequency_nonresponsive_values,
+                        mixed_model_rows={
+                            "responsive": mixed_model_results.get("responsive", {}).get(compartment, {}).get("selected_state", {}),
+                            "nonresponsive": mixed_model_results.get("nonresponsive", {}).get(compartment, {}).get("selected_state", {}),
+                        },
+                        state_order=poster_state_order,
+                        output_stem=f"{compartment}_frequency_state_mixed_model_poster_ready",
+                        title="Quiet blank vs sleep states",
+                        preferred_response_keys=("event_frequency_per_min", "frequency"),
+                        mixed_model_contrast_p_source=str(config.get("mixed_model_contrast_p_source") or "classical"),
+                        response_label="Calcium event frequency (per min)",
+                    )
+                    if frequency_path:
+                        poster_ready_figures.append(str(frequency_path))
             responsive_significant_states = set()
             nonresponsive_significant_states = set()
             for cohort_label, source, target in (
@@ -3348,6 +3373,25 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             )
             if blank_path:
                 poster_ready_figures.append(str(blank_path))
+            frequency_blank_responsive_values = {state: values for state, values in _state_values_from_rows(responsive_rows, "event_frequency_per_min").items() if state in blank_state_order}
+            frequency_blank_nonresponsive_values = {state: values for state, values in _state_values_from_rows(nonresponsive_rows, "event_frequency_per_min").items() if state in blank_state_order}
+            frequency_movie_responsive_values = {state: values for state, values in _state_values_from_rows(responsive_rows, "event_frequency_per_min").items() if state in movie_state_order}
+            frequency_movie_nonresponsive_values = {state: values for state, values in _state_values_from_rows(nonresponsive_rows, "event_frequency_per_min").items() if state in movie_state_order}
+            if frequency_blank_responsive_values or frequency_movie_responsive_values or frequency_blank_nonresponsive_values or frequency_movie_nonresponsive_values:
+                frequency_blank_path = write_blank_movie_state_boxplot_figure(
+                    output_dir=blank_dir,
+                    entity_label=compartment,
+                    responsive_blank_values=frequency_blank_responsive_values,
+                    responsive_movie_values=frequency_movie_responsive_values,
+                    nonresponsive_blank_values=frequency_blank_nonresponsive_values,
+                    nonresponsive_movie_values=frequency_movie_nonresponsive_values,
+                    blank_state_order=blank_state_order,
+                    movie_state_order=movie_state_order,
+                    output_stem=f"{compartment}_frequency_blank_movie_states_poster_ready",
+                    title="Blank vs movie calcium frequency",
+                )
+                if frequency_blank_path:
+                    poster_ready_figures.append(str(frequency_blank_path))
             blank_expected_states = [state for state in blank_state_order if "rem" not in state]
             movie_expected_states = [state for state in movie_state_order if "rem" not in state]
             blank_missing_states = [state for state in blank_expected_states if state not in blank_responsive_values and state not in blank_nonresponsive_values]

@@ -970,6 +970,7 @@ def run_cached_analysis(
                 plot_day_normalized(
                     day_result,
                     ((Path(figure_root) if figure_root is not None else (Path(output_dir) / "figures")) / "day_normalized"),
+                    poster_output_dir=((Path(figure_root) if figure_root is not None else (Path(output_dir) / "figures")) / "poster_ready"),
                 )
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "day_normalized", results, base_meta=analysis_results_meta)

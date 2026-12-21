@@ -163,9 +163,17 @@ def run_family(rows: Sequence[Mapping[str, Any]], *, shuffle_n: int = 1000, seed
     return {"available": any(result["available"] for result in metrics.values()), "metrics": metrics, "activity": metrics["activity"], "frequency": metrics["frequency"], "method": "shared_day_normalized_family"}
 
 
-def plot_summary(result: Mapping[str, Any], output_dir: Path, *, metric: str | None = None) -> List[Path]:
+def plot_summary(
+    result: Mapping[str, Any],
+    output_dir: Path,
+    *,
+    metric: str | None = None,
+    poster_output_dir: Path | None = None,
+) -> List[Path]:
     import matplotlib.pyplot as plt
-    metric_results = result.get("metrics", result) if metric is None else {metric: result.get(metric, result)}; paths: List[Path] = []
+
+    metric_results = result.get("metrics", result) if metric is None else {metric: result.get(metric, result)}
+    paths: List[Path] = []
     for metric_name, metric_result in metric_results.items():
         if metric_name not in METRIC_SPECS or not isinstance(metric_result, Mapping):
             continue
@@ -177,13 +185,143 @@ def plot_summary(result: Mapping[str, Any], output_dir: Path, *, metric: str | N
                 anatomy_rows = [row for row in cohort_rows if anatomy == "all" or str(row.get("anatomical_compartment") or "all") == anatomy]
                 if not anatomy_rows:
                     continue
-                states = list(dict.fromkeys(str(row["state"]) for row in anatomy_rows)); grouped = {state: [row for row in anatomy_rows if str(row["state"]) == state] for state in states}; x = np.arange(len(states), dtype=float)
-                means = np.asarray([np.nanmean([row["mean_difference"] for row in grouped[state]]) for state in states], dtype=float); lows = np.asarray([np.nanmean([row["ci_low"] for row in grouped[state]]) for state in states], dtype=float); highs = np.asarray([np.nanmean([row["ci_high"] for row in grouped[state]]) for state in states], dtype=float)
-                fig, ax = plt.subplots(figsize=(180 / 25.4, 100 / 25.4)); ax.errorbar(x, means, yerr=[np.maximum(0, means - lows), np.maximum(0, highs - means)], fmt="o", color="#1f4e79", capsize=4); ax.axhline(0, color="black", linewidth=0.8); ax.set_xticks(x, states, rotation=35, ha="right"); ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"]); ax.set_title(f"Day-normalized {metric_name} ({cohort}, {anatomy})"); ax.spines["top"].set_visible(False); ax.spines["right"].set_visible(False); fig.tight_layout()
-                folder = Path(output_dir) / metric_name / cohort / anatomy; folder.mkdir(parents=True, exist_ok=True)
+                states = list(dict.fromkeys(str(row["state"]) for row in anatomy_rows))
+                grouped = {state: [row for row in anatomy_rows if str(row["state"]) == state] for state in states}
+                x = np.arange(len(states), dtype=float)
+                means = np.asarray([np.nanmean([row["mean_difference"] for row in grouped[state]]) for state in states], dtype=float)
+                lows = np.asarray([np.nanmean([row["ci_low"] for row in grouped[state]]) for state in states], dtype=float)
+                highs = np.asarray([np.nanmean([row["ci_high"] for row in grouped[state]]) for state in states], dtype=float)
+                fig, ax = plt.subplots(figsize=(180 / 25.4, 100 / 25.4))
+                ax.errorbar(x, means, yerr=[np.maximum(0, means - lows), np.maximum(0, highs - means)], fmt="o", color="#1f4e79", capsize=4)
+                ax.axhline(0, color="black", linewidth=0.8)
+                ax.set_xticks(x, states, rotation=35, ha="right")
+                ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
+                ax.set_title(f"Day-normalized {metric_name} ({cohort}, {anatomy})")
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                fig.tight_layout()
+                folder = Path(output_dir) / metric_name / cohort / anatomy
+                folder.mkdir(parents=True, exist_ok=True)
                 for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"format": "png", "dpi": 300})):
-                    path = folder / f"day_normalized_{metric_name}.{suffix}"; fig.savefig(path, bbox_inches="tight", **kwargs); paths.append(path)
+                    path = folder / f"day_normalized_{metric_name}.{suffix}"
+                    fig.savefig(path, bbox_inches="tight", **kwargs)
+                    paths.append(path)
                 plt.close(fig)
+
+        if poster_output_dir is None:
+            continue
+        roi_rows = [row for row in metric_result.get("roi_rows", []) if isinstance(row, Mapping)]
+        anatomy_values = list(dict.fromkeys(str(row.get("anatomical_compartment") or row.get("compartment") or "all") for row in roi_rows))
+        for anatomy in anatomy_values:
+            anatomy_rows = [
+                row for row in roi_rows
+                if anatomy == "all" or str(row.get("anatomical_compartment") or row.get("compartment") or "all") == anatomy
+            ]
+            if not anatomy_rows:
+                continue
+            states = list(dict.fromkeys(str(row.get("state")) for row in anatomy_rows if row.get("state")))
+            cohorts = [
+                cohort for cohort in ("responsive", "nonresponsive")
+                if any(str(row.get("visual_response_cohort") or "all") == cohort for row in anatomy_rows)
+            ] or ["all"]
+            colors = {"responsive": "#1f77b4", "nonresponsive": "#d95f02", "all": "#444444"}
+            labels = {"responsive": "Responsive", "nonresponsive": "Nonresponsive", "all": "All"}
+            poster_folder = Path(poster_output_dir) / "day_normalized" / metric_name / anatomy
+            poster_folder.mkdir(parents=True, exist_ok=True)
+
+            line_fig, line_ax = plt.subplots(figsize=(180 / 25.4, 105 / 25.4))
+            for cohort in cohorts:
+                cohort_rows = [
+                    row for row in anatomy_rows
+                    if cohort == "all" or str(row.get("visual_response_cohort") or "all") == cohort
+                ]
+                means = []
+                lows = []
+                highs = []
+                for index, state in enumerate(states):
+                    values = np.asarray([
+                        _float(row.get("difference"))
+                        for row in cohort_rows
+                        if str(row.get("state")) == state
+                    ], dtype=float)
+                    values = values[np.isfinite(values)]
+                    means.append(float(np.mean(values)) if values.size else np.nan)
+                    low, high = _bootstrap_ci(values, 12345 + index) if values.size else (np.nan, np.nan)
+                    lows.append(low)
+                    highs.append(high)
+                x = np.arange(len(states), dtype=float)
+                means_a = np.asarray(means, dtype=float)
+                lows_a = np.asarray(lows, dtype=float)
+                highs_a = np.asarray(highs, dtype=float)
+                valid = np.isfinite(means_a)
+                if not np.any(valid):
+                    continue
+                line_ax.plot(x[valid], means_a[valid], marker="o", linewidth=2.0, color=colors[cohort], label=labels[cohort])
+                line_ax.fill_between(x[valid], lows_a[valid], highs_a[valid], color=colors[cohort], alpha=0.16, linewidth=0)
+            line_ax.axhline(0, color="black", linewidth=0.8)
+            line_ax.set_xticks(np.arange(len(states)), states, rotation=35, ha="right")
+            line_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
+            line_ax.set_xlabel("State")
+            line_ax.set_title(f"Day-normalized {metric_name}: {anatomy} trajectory")
+            line_ax.legend(frameon=False)
+            line_ax.spines["top"].set_visible(False)
+            line_ax.spines["right"].set_visible(False)
+            line_fig.tight_layout()
+            for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"format": "png", "dpi": 300})):
+                path = poster_folder / f"day_normalized_{metric_name}_line.{suffix}"
+                line_fig.savefig(path, bbox_inches="tight", **kwargs)
+                paths.append(path)
+            plt.close(line_fig)
+
+            box_fig, box_ax = plt.subplots(figsize=(180 / 25.4, 105 / 25.4))
+            box_data = []
+            positions = []
+            box_colors = []
+            for state_index, state in enumerate(states):
+                for offset, cohort in enumerate(cohorts):
+                    values = np.asarray([
+                        _float(row.get("difference"))
+                        for row in anatomy_rows
+                        if str(row.get("state")) == state
+                        and (cohort == "all" or str(row.get("visual_response_cohort") or "all") == cohort)
+                    ], dtype=float)
+                    values = values[np.isfinite(values)]
+                    if values.size:
+                        position = float(state_index + 1)
+                        if len(cohorts) > 1:
+                            position += -0.18 if offset == 0 else 0.18
+                        box_data.append(values)
+                        positions.append(position)
+                        box_colors.append(colors[cohort])
+            if box_data:
+                box = box_ax.boxplot(box_data, positions=positions, widths=0.28, patch_artist=True, showfliers=False)
+                for patch, color in zip(box["boxes"], box_colors):
+                    patch.set_facecolor(color)
+                    patch.set_alpha(0.75)
+                rng = np.random.default_rng(7)
+                for values, position, color in zip(box_data, positions, box_colors):
+                    jitter = rng.uniform(-0.06, 0.06, values.size)
+                    box_ax.scatter(np.full(values.size, position) + jitter, values, s=12, alpha=0.38, color=color, edgecolor="none")
+            box_ax.axhline(0, color="black", linewidth=0.8)
+            box_ax.set_xticks(np.arange(1, len(states) + 1), states, rotation=35, ha="right")
+            box_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
+            box_ax.set_xlabel("State")
+            box_ax.set_title(f"Day-normalized {metric_name}: {anatomy} by state")
+            box_ax.legend(
+                handles=[
+                    plt.Line2D([0], [0], color=colors[cohort], marker="s", linestyle="", label=labels[cohort])
+                    for cohort in cohorts
+                ],
+                frameon=False,
+            )
+            box_ax.spines["top"].set_visible(False)
+            box_ax.spines["right"].set_visible(False)
+            box_fig.tight_layout()
+            for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"format": "png", "dpi": 300})):
+                path = poster_folder / f"day_normalized_{metric_name}_state_boxplot.{suffix}"
+                box_fig.savefig(path, bbox_inches="tight", **kwargs)
+                paths.append(path)
+            plt.close(box_fig)
     return paths
 
 

@@ -30,6 +30,7 @@ if str(REPO_ROOT) not in sys.path:
 
 import numpy as np
 from analysis.shared.analysis_families.correlation import correlation_analysis_for_observation as _canonical_correlation_analysis, validate_correlation_settings
+from analysis.shared.analysis_families.day_normalized import plot_summary as _plot_day_normalized
 from analysis.shared.analysis_families.matrix_similarity import shuffle_matrix_similarity as _canonical_matrix_similarity
 from analysis.shared.analysis_families.mixed_model import assess_mixed_model_branch
 from analysis.shared.analysis_families.mixed_model import run_mixed_model_family as _canonical_mixed_model_family
@@ -16587,6 +16588,13 @@ def write_analysis_outputs(
                     path = cohort_root / "mixed_model_contrasts.csv"
                     write_csv_rows(path, cohort_model["contrast_rows"], sorted({key for row in cohort_model["contrast_rows"] for key in row.keys()}))
                 written_artifacts.append(report_relative_path(path, output_dir))
+    if day_result.get("available") and bool(run_params.get("generate_figures", True)):
+        day_plot_paths = _plot_day_normalized(
+            day_result,
+            (Path(figure_root) if figure_root is not None else (output_dir / "figures")) / "day_normalized",
+            poster_output_dir=(Path(figure_root) if figure_root is not None else (output_dir / "figures")) / "poster_ready",
+        )
+        written_artifacts.extend(report_relative_path(path, output_dir) for path in day_plot_paths)
 
     transition_result = results.get("state_transitions", {}) if isinstance(results.get("state_transitions", {}), dict) else {}
     transition_event_rows = list(transition_result.get("event_rows", []))

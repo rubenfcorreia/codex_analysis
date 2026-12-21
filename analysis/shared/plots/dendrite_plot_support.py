@@ -17009,13 +17009,13 @@ def write_poster_ready_figures(
                             combined.setdefault(str(state), []).extend([float(value) for value in arr])
                 return combined
 
-            def _state_values_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[str, List[float]]:
+            def _state_values_from_rows(rows: Sequence[Mapping[str, Any]], value_key: str = "mean") -> Dict[str, List[float]]:
                 grouped: Dict[str, List[float]] = {}
                 for row in rows:
                     state = canonical_state_label(row.get("state") or row.get("state_label") or row.get("state_display") or "")
                     if not state:
                         continue
-                    value = row.get("mean")
+                    value = row.get(value_key)
                     try:
                         value_f = float(value)
                     except Exception:
@@ -17231,6 +17231,34 @@ def write_poster_ready_figures(
                     )
                     if mixed_path:
                         written.append(report_relative_path(Path(mixed_path), output_dir))
+                    frequency_metric_key = "dendrite_event_frequency_per_min" if entity_key == "dendrite" else "spine_event_frequency_per_min"
+                    frequency_state_values = _entity_state_values(entity_key, frequency_metric_key)
+                    if entity_key == "dendrite":
+                        frequency_summary_state_values = _dendrite_visual_summary_state_values(frequency_metric_key)
+                        if frequency_summary_state_values.get("responsive") or frequency_summary_state_values.get("nonresponsive"):
+                            frequency_state_values = frequency_summary_state_values
+                    if frequency_state_values.get("responsive") or frequency_state_values.get("nonresponsive"):
+                        frequency_state_order = poster_state_order
+                        if entity_key == "dendrite":
+                            frequency_state_order = [f"basal_{state}" for state in poster_state_order] + [f"apical_{state}" for state in poster_state_order]
+                        frequency_path = write_state_mixed_model_poster_figure(
+                            output_dir=mixed_dir,
+                            entity_label=entity_key,
+                            responsive_state_values=frequency_state_values.get("responsive", {}),
+                            nonresponsive_state_values=frequency_state_values.get("nonresponsive", {}),
+                            mixed_model_rows={
+                                "responsive": responsive_mixed,
+                                "nonresponsive": nonresponsive_mixed,
+                            },
+                            state_order=frequency_state_order,
+                            output_stem=f"{entity_key}_frequency_state_mixed_model_poster_ready",
+                            title="Quiet blank vs sleep states",
+                            preferred_response_keys=(("dendrite_event_frequency_per_min", "event_frequency_per_min") if entity_key == "dendrite" else ("spine_event_frequency_per_min", "event_frequency_per_min")),
+                            mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+                            response_label="Calcium event frequency (per min)",
+                        )
+                        if frequency_path:
+                            written.append(report_relative_path(Path(frequency_path), output_dir))
                 blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 movie_rows = [row for row in movie_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 non_blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() != "responsive"]
@@ -17312,6 +17340,31 @@ def write_poster_ready_figures(
                     print(f"[poster-debug] wrote blank/movie plot for {entity_key}: {state_path if state_path else None}", file=sys.stderr)
                     if state_path:
                         written.append(report_relative_path(Path(state_path), output_dir))
+                    if entity_key == "dendrite":
+                        frequency_state_values = _dendrite_visual_summary_state_values("dendrite_event_frequency_per_min")
+                        frequency_blank_values = frequency_state_values.get("responsive", {})
+                        frequency_movie_values = frequency_state_values.get("responsive", {})
+                        frequency_non_blank_values = frequency_state_values.get("nonresponsive", {})
+                        frequency_non_movie_values = frequency_state_values.get("nonresponsive", {})
+                    else:
+                        frequency_blank_values = _state_values_from_rows(blank_rows, "event_frequency_per_min")
+                        frequency_movie_values = _state_values_from_rows(movie_rows, "event_frequency_per_min")
+                        frequency_non_blank_values = _state_values_from_rows(non_blank_rows, "event_frequency_per_min")
+                        frequency_non_movie_values = _state_values_from_rows(non_movie_rows, "event_frequency_per_min")
+                    frequency_state_path = write_blank_movie_state_boxplot_figure(
+                        output_dir=blank_dir,
+                        entity_label=entity_key,
+                        responsive_blank_values=frequency_blank_values,
+                        responsive_movie_values=frequency_movie_values,
+                        nonresponsive_blank_values=frequency_non_blank_values,
+                        nonresponsive_movie_values=frequency_non_movie_values,
+                        blank_state_order=blank_state_order,
+                        movie_state_order=movie_state_order,
+                        output_stem=f"{entity_key}_frequency_blank_movie_states_poster_ready",
+                        title="Blank vs movie calcium frequency",
+                    )
+                    if frequency_state_path:
+                        written.append(report_relative_path(Path(frequency_state_path), output_dir))
     return written
 
 def load_or_build_cache(
