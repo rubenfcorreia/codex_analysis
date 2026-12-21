@@ -18489,6 +18489,11 @@ def main(
     if bool(config.get("poster_ready_only")):
         config["analysis_families"] = ["mixed_model", "spine_coactivity"]
     cpu_thread_limit = apply_cpu_thread_limit(config.get("cpu_thread_limit"))
+    pipeline_key = str(config.get("pipeline", {}).get("name") if isinstance(config.get("pipeline"), Mapping) else config.get("pipeline") or "dendrites").strip().lower()
+    pipeline_dir_name = "multi_dendrites_pipeline" if pipeline_key == "multi_dendrites" else "dendrites_pipeline"
+    pipeline_dir = REPO_ROOT / pipeline_dir_name
+    if pipeline_dir.is_dir() and str(pipeline_dir) not in sys.path:
+        sys.path.insert(0, str(pipeline_dir))
     from analysis_families.core import normalize_analysis_families
     config["analysis_families"] = normalize_analysis_families(config.get("analysis_families"))
     if bool(config.get("demo")) or args.demo:
@@ -19110,5 +19115,5 @@ def main(
     else:
         info("Issues encountered: none")
     return 0
-if False and __name__ == "__main__":
+if __name__ == "__main__":
     raise SystemExit(main())
