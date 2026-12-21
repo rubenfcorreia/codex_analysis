@@ -64,7 +64,7 @@ The run writes:
 - a JSON manifest with processed expIDs, skipped expIDs, and source sleep paths
 - a Markdown report at `results/sleep_state_across_days/sleep_state_across_days_report.md`
 - poster-ready SVG and PNG figures for the per-animal and combined summaries
-- a poster-ready composite in `results/poster_ready/` that combines the overall sleep-state pie, REM day-presence pie, sleep-only stacked area, and movie-plus-sleep fraction summary
+- a poster-ready composite in `results/poster_ready/sleep_state_across_days/` that combines the overall sleep-state pie, REM day-presence pie, sleep-only stacked area, and movie-plus-sleep fraction summary
 - stacked-area SVG and PNG figures for the per-animal and combined composition summaries
 - REM latency SVG + PNG figures for per-animal and combined summaries
 - REM probability SVG + PNG figures for per-animal and combined summaries
@@ -79,7 +79,7 @@ The run writes:
 - the state montage figures live under `results/sleep_state_across_days/figures/state_montage/per_exp/<animal>/<exp_id>/` and show eye frame, pupil size, spectrogram, EMG, locomotion, and hypnogram rows
 - a review copy of the first montage example is written to `review_figures/state_montage/` at the repository root for quick inspection
 - the pie charts live under `results/sleep_state_across_days/figures/rem_summary/overall/` and `results/sleep_state_across_days/figures/composition_summary/`
-- the poster-ready composite lives under `results/poster_ready/`
+- the poster-ready composite lives under `results/poster_ready/sleep_state_across_days/`
 
 ## Notes
 

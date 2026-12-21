@@ -109,7 +109,7 @@ if plt is not None:
 
 
 DEFAULT_CACHE_PATH = ROOT_DIR / "results" / "dendrites_pipeline" / "cache" / "sleep_dendrite_spine_cache.npz"
-DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "poster_ready"
+DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "poster_ready" / "dendrites_pipeline"
 DEFAULT_OUTPUT_STEM = "dendrite_state_mixed_model_poster_ready"
 DEFAULT_WIDTH_CM = 35.0
 DEFAULT_HEIGHT_CM = 29.0

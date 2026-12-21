@@ -92,7 +92,7 @@ if plt is not None:
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = SCRIPT_DIR / "sleep_state_across_days_config.json"
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "sleep_state_across_days"
-DEFAULT_POSTER_READY_DIR = ROOT_DIR / "results" / "poster_ready"
+DEFAULT_POSTER_READY_DIR = ROOT_DIR / "results" / "poster_ready" / "sleep_state_across_days"
 DEFAULT_REVIEW_FIGURES_DIRNAME = "review_figures"
 DEFAULT_REVIEW_FIGURES_DIR = ROOT_DIR / DEFAULT_REVIEW_FIGURES_DIRNAME
 DEFAULT_FIGURE_DIRNAME = "figures"

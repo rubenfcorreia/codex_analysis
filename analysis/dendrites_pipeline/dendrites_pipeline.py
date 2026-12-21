@@ -57,6 +57,7 @@ from analysis.shared.pipeline_logging import (
     log_path,
 )
 from analysis.shared.result_layout import resolve_result_layout
+from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.state_utils import resolve_repo_path
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_context import PipelineCacheContext
@@ -16580,7 +16581,14 @@ def write_analysis_outputs(
                 if not isinstance(cohort_model, dict):
                     continue
                 cohort_root = metric_root / str(cohort)
-                for response_name, rows in (cohort_model.get("summary_rows") or {}).items():
+                cohort_summary_rows = cohort_model.get("summary_rows") or {}
+                if isinstance(cohort_summary_rows, Mapping):
+                    cohort_summary_groups = cohort_summary_rows.items()
+                elif isinstance(cohort_summary_rows, list):
+                    cohort_summary_groups = [("all", cohort_summary_rows)]
+                else:
+                    cohort_summary_groups = []
+                for response_name, rows in cohort_summary_groups:
                     if rows:
                         path = cohort_root / f"mixed_model_summary_{response_name}.csv"
                         write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
@@ -16592,7 +16600,7 @@ def write_analysis_outputs(
         day_plot_paths = _plot_day_normalized(
             day_result,
             (Path(figure_root) if figure_root is not None else (output_dir / "figures")) / "day_normalized",
-            poster_output_dir=(Path(figure_root) if figure_root is not None else (output_dir / "figures")) / "poster_ready",
+            poster_output_dir=poster_ready_root(REPO_ROOT, "dendrites_pipeline"),
         )
         written_artifacts.extend(report_relative_path(path, output_dir) for path in day_plot_paths)
 
@@ -16673,7 +16681,13 @@ def write_analysis_outputs(
             write_csv_rows(mixed_table_csv, branch_data["table_rows"], fieldnames)
             written_artifacts.append(report_relative_path(mixed_table_csv, output_dir))
         summary_rows = branch_data.get("summary_rows", {})
-        for response_name, rows in summary_rows.items():
+        if isinstance(summary_rows, Mapping):
+            summary_groups = summary_rows.items()
+        elif isinstance(summary_rows, list):
+            summary_groups = [("all", summary_rows)]
+        else:
+            summary_groups = []
+        for response_name, rows in summary_groups:
             if not rows:
                 continue
             fieldnames = sorted({key for row in rows for key in row.keys()})
@@ -16803,7 +16817,7 @@ def write_poster_ready_figures(
     # Poster figures are shared at the pipeline-level figures root, not inside
     # a preset-specific figure leaf.
     poster_root = Path(results.get("poster_figure_root") or results.get("figure_output_root") or output_dir)
-    poster_output_dir = ensure_dir(poster_root / "poster_ready")
+    poster_output_dir = ensure_dir(Path(results.get("poster_output_dir") or poster_ready_root(REPO_ROOT, "dendrites_pipeline")))
     poster_result_root = Path(results.get("output_root") or output_dir)
 
     preset_csv_cache: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
@@ -19221,6 +19235,7 @@ def _main_impl(
         results["figure_output_root"] = str(figure_output_dir or (output_dir / "figures"))
         poster_root = resolve_repo_path(config.get("comparison_output_root"), REPO_ROOT) / "figures" if config.get("comparison_output_root") else (output_dir / "figures")
         results["poster_figure_root"] = str(poster_root)
+        results["poster_output_dir"] = str(poster_ready_root(REPO_ROOT, "dendrites_pipeline"))
         written_artifacts = write_analysis_outputs(
             output_dir,
             results,

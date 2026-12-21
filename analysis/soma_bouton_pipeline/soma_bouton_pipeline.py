@@ -48,6 +48,7 @@ from analysis.shared.comparison_preset_flow import (
 from analysis.shared.result_manifest import AnalysisJobSpec, collect_output_artifacts, write_manifest
 from analysis.shared.run_timing import RunTimer, attach_timing_to_outputs, write_timing_report
 from analysis.shared.result_layout import resolve_result_layout
+from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.branch_tree import ANALYSIS_BASES, ANALYSIS_BRANCHES, branch_leaf_root, comparison_leaf_root, iter_branch_basis_leaves, scope_rows_for_basis, scoped_branch_results, validate_pooled_analysis_layout
 from analysis.shared.state_utils import canonical_state_label, resolve_analysis_state_selections, resolve_repo_path, safe_filename_component, state_display_color, state_display_label
 from analysis.shared.union_rows import filter_rows_by_states, load_union_rows_cache, save_union_rows_cache, union_rows_meta, union_state_labels
@@ -2800,7 +2801,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             plot_day_normalized(
                 day_normalized_result,
                 family_root / "figures",
-                poster_output_dir=result_root / "figures" / "poster_ready",
+                poster_output_dir=poster_ready_root(repo_root, "soma_bouton_pipeline"),
             )
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
@@ -3102,7 +3103,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     blank_preset_comparison_rows: List[Dict[str, Any]] = []
     movie_preset_comparison_rows: List[Dict[str, Any]] = []
     if bool(config.get("generate_poster_ready_figures", True)):
-        poster_output_dir = ensure_dir((resolve_repo_path(config["comparison_output_root"], repo_root) / "figures" / "poster_ready") if config.get("comparison_output_root") else (layout.run_root / "figures" / "poster_ready"))
+        poster_output_dir = ensure_dir(poster_ready_root(repo_root, "soma_bouton_pipeline"))
 
         def _state_values_from_rows(rows: Sequence[Dict[str, Any]], value_key: str = "mean") -> Dict[str, List[float]]:
             grouped: Dict[str, Dict[str, List[float]]] = {}

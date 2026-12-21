@@ -23,7 +23,7 @@ from analysis.shared.plots.figure_io import save_figure
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 DEFAULT_CACHE_PATH = ROOT_DIR / "results" / "dendrites_pipeline" / "cache" / "dendrites_cache.npz"
-DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "poster_ready"
+DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "poster_ready" / "dendrites_pipeline"
 
 
 def cm_to_inch(value_cm: float) -> float:

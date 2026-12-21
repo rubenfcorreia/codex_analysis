@@ -41,6 +41,7 @@ from analysis.shared.comparison_preset_flow import POSTER_REQUIRED_COMPARISON_PR
 from analysis.shared.branch_tree import ANALYSIS_BASES, ANALYSIS_BRANCHES, branch_leaf_figure_root, branch_leaf_root, comparison_leaf_root, iter_branch_basis_leaves, validate_pooled_analysis_layout, scoped_branch_results, select_roi_split_leaf
 from analysis.shared.result_manifest import AnalysisJobSpec, collect_output_artifacts, write_manifest
 from analysis.shared.result_layout import resolve_result_layout
+from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.state_utils import resolve_repo_path
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
@@ -16961,7 +16962,7 @@ def write_poster_ready_figures(
         or results.get("figure_output_root")
         or output_dir
     )
-    poster_output_dir = ensure_dir(poster_root / "poster_ready")
+    poster_output_dir = ensure_dir(Path(results.get("poster_output_dir") or poster_run_params.get("poster_output_dir") or (poster_root / "poster_ready")))
     poster_result_root = Path(results.get("output_root") or output_dir)
 
     preset_csv_cache: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
@@ -18562,6 +18563,9 @@ def main(
     }
     config = merge_cli_config(cli_config, file_config)
     pipeline_name = str(config.get("analysis_name") or config.get("pipeline", {}).get("name") or "dendrites_pipeline")
+    pipeline_key = str(config.get("pipeline", {}).get("name") if isinstance(config.get("pipeline"), Mapping) else config.get("pipeline") or "dendrites").strip().lower()
+    pipeline_dir_name = "multi_dendrites_pipeline" if pipeline_key == "multi_dendrites" else "dendrites_pipeline"
+    config.setdefault("poster_output_dir", str(poster_ready_root(REPO_ROOT, pipeline_dir_name)))
     if config.get("comparison_presets"):
         if run_comparison_preset_subprocesses(config):
             return 0
@@ -18579,8 +18583,6 @@ def main(
     if bool(config.get("poster_ready_only")):
         config["analysis_families"] = ["mixed_model", "spine_coactivity"]
     cpu_thread_limit = apply_cpu_thread_limit(config.get("cpu_thread_limit"))
-    pipeline_key = str(config.get("pipeline", {}).get("name") if isinstance(config.get("pipeline"), Mapping) else config.get("pipeline") or "dendrites").strip().lower()
-    pipeline_dir_name = "multi_dendrites_pipeline" if pipeline_key == "multi_dendrites" else "dendrites_pipeline"
     pipeline_dir = REPO_ROOT / pipeline_dir_name
     if pipeline_dir.is_dir() and str(pipeline_dir) not in sys.path:
         sys.path.insert(0, str(pipeline_dir))
@@ -19030,6 +19032,7 @@ def main(
         "general_output_root": str(config.get("general_output_root")) if config.get("general_output_root") else None,
         "general_figure_root": str(config.get("general_figure_root")) if config.get("general_figure_root") else None,
         "poster_figure_root": str(config.get("poster_figure_root")) if config.get("poster_figure_root") else None,
+        "poster_output_dir": str(config.get("poster_output_dir")) if config.get("poster_output_dir") else None,
         "poster_ready_only": bool(config.get("poster_ready_only")),
         "analysis_run_cache_path": str(analysis_run_cache_path),
         "shared_union_rows_cache_path": str(union_cache_path),
@@ -19075,6 +19078,7 @@ def main(
     save_analysis_results_cache(analysis_results_cache_file, analysis_results_payload)
     with step_scope("analysis outputs"):
         results["figure_output_root"] = str(figure_output_dir or (output_dir / "figures"))
+        results["poster_output_dir"] = str(config.get("poster_output_dir") or poster_ready_root(REPO_ROOT, pipeline_dir_name))
         written_artifacts = write_analysis_outputs(
             output_dir,
             results,

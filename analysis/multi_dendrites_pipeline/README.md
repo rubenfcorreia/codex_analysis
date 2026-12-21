@@ -31,6 +31,7 @@ recording observations. Duplicate evidence is merged to one ROI-pair/day row,
 with movie and sleep measurements retained as recording-level diagnostics.
 These identity and matching results are materialized during the initial
 analysis stage before classification.
+Poster-ready figures are written under `results/poster_ready/multi_dendrites_pipeline/`; ordinary analysis figures remain under `results/multi_dendrites_pipeline/figures/`.
 
 For both matching tasks, the correlation uses the raw, uncut movie and sleep
 traces concatenated in recording order without normalization. Cross-plane

@@ -28,5 +28,11 @@ def shared_figure_root(pipeline_root: Path | str) -> Path:
 def standalone_figure_root(run_root: Path | str) -> Path:
     return Path(run_root) / "figures"
 
+def poster_ready_root(repo_root: Path | str, pipeline_name: str) -> Path:
+    """Return the shared poster-ready directory for one pipeline."""
+    return Path(repo_root) / "results" / "poster_ready" / str(pipeline_name)
 
-__all__ = ["comparison_figure_root", "comparison_leaf_figure_root", "shared_figure_root", "standalone_figure_root"]
+__all__ = [
+    "comparison_figure_root", "comparison_leaf_figure_root", "poster_ready_root",
+    "shared_figure_root", "standalone_figure_root",
+]

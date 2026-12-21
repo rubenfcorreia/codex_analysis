@@ -8,6 +8,7 @@ from analysis.shared.analysis_families.common_helpers import build_state_masks_m
 from analysis.shared.state_utils import resolve_analysis_state_selections
 from analysis.shared.figure_paths import (
     comparison_leaf_figure_root,
+    poster_ready_root,
     shared_figure_root,
     standalone_figure_root,
 )
@@ -20,6 +21,7 @@ def test_shared_figure_roots_are_canonical() -> None:
     assert comparison_leaf_figure_root({"branch_first_output_root": "/tmp/preset"}, branch="activity_split", basis="nrem") == Path("/tmp/preset/activity_split/nrem")
     assert shared_figure_root("/tmp/pipeline") == Path("/tmp/pipeline/figures/general")
     assert standalone_figure_root("/tmp/run") == Path("/tmp/run/figures")
+    assert poster_ready_root("/tmp/repo", "multi_dendrites_pipeline") == Path("/tmp/repo/results/poster_ready/multi_dendrites_pipeline")
 
 
 def test_split_rows_are_scoped_and_require_two_groups() -> None:
