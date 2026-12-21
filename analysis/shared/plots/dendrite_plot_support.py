@@ -16953,7 +16953,14 @@ def write_poster_ready_figures(
     )
 
     poster_run_params = results.get("run_parameters", {}) if isinstance(results.get("run_parameters"), dict) else {}
-    poster_root = Path(results.get("poster_figure_root") or poster_run_params.get("general_output_root")) if (results.get("poster_figure_root") or poster_run_params.get("general_output_root")) else Path(results.get("figure_output_root") or output_dir)
+    poster_root = Path(
+        results.get("poster_figure_root")
+        or poster_run_params.get("poster_figure_root")
+        or poster_run_params.get("general_figure_root")
+        or poster_run_params.get("general_output_root")
+        or results.get("figure_output_root")
+        or output_dir
+    )
     poster_output_dir = ensure_dir(poster_root / "poster_ready")
     poster_result_root = Path(results.get("output_root") or output_dir)
 
@@ -18326,10 +18333,12 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config["shared_shuffle_cache_rebuild"] = preset_rebuild
         preset_config["branch_first_output_root"] = str(preset_output_dir)
         preset_config["branch_first_figures"] = True
-        preset_config["figure_output_dir"] = str(branch_leaf_figure_root(preset_output_dir / "figures", "pooled", "all"))
+        preset_figure_root = base_output_dir / "figures" / safe_name
+        preset_config["figure_output_dir"] = str(branch_leaf_figure_root(preset_figure_root, "pooled", "all"))
         preset_config["generate_visual_response_entity_figures"] = preset_index == 0 and not bool(preset_config.get("plots_only"))
         preset_config["general_output_root"] = str(base_output_dir / "general")
         preset_config["general_figure_root"] = str(base_output_dir / "figures" / "general")
+        preset_config["poster_figure_root"] = str(base_output_dir / "figures")
         preset_config["union_state_labels_by_mode"] = union_states_by_mode
         preset_config["union_rows_cache_builder"] = generate_once
         preset_config["generate_shared_general_outputs"] = generate_once
@@ -19017,6 +19026,7 @@ def main(
         "transition_analysis": dict(config.get("transition_analysis") or {}),
         "general_output_root": str(config.get("general_output_root")) if config.get("general_output_root") else None,
         "general_figure_root": str(config.get("general_figure_root")) if config.get("general_figure_root") else None,
+        "poster_figure_root": str(config.get("poster_figure_root")) if config.get("poster_figure_root") else None,
         "poster_ready_only": bool(config.get("poster_ready_only")),
         "analysis_run_cache_path": str(analysis_run_cache_path),
         "shared_union_rows_cache_path": str(union_cache_path),
