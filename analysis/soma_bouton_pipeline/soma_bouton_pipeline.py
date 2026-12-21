@@ -2775,7 +2775,14 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                     write_csv_rows(metric_root / f"day_normalized_{metric}_{name}.csv", rows, sorted({key for row in rows for key in row.keys()}))
             mixed = metric_result.get("mixed_model", {})
             if isinstance(mixed, dict):
-                for response, rows in (mixed.get("summary_rows") or {}).items():
+                summary_rows = mixed.get("summary_rows") or {}
+                if isinstance(summary_rows, Mapping):
+                    summary_groups = summary_rows.items()
+                elif isinstance(summary_rows, list):
+                    summary_groups = [("all", summary_rows)]
+                else:
+                    summary_groups = []
+                for response, rows in summary_groups:
                     if rows:
                         write_csv_rows(metric_root / f"mixed_model_summary_{response}.csv", rows, sorted({key for row in rows for key in row.keys()}))
                 if mixed.get("contrast_rows"):

@@ -52,7 +52,7 @@ Before figure generation, the run records a cache audit covering source experime
 
 The final manifest validates every generated image path and rejects paths outside the canonical figures tree. Checkpoint skips include the reason (missing trace, missing spine/regression output, or no records after filtering).
 
-Matrix-similarity plots are explicitly labelled as spine-spine correlation-matrix figures and include full and significant-only distributions. Spine-coactivity plots remain a separate family and include per-ROI filtered heatmaps plus a state-colored basal/apical distribution. Day-detail and poster-ready outputs are general-only.
+Matrix-similarity plots are explicitly labelled as spine-spine correlation-matrix figures and include full and significant-only distributions. Spine-coactivity plots remain a separate family and include per-ROI filtered heatmaps plus a state-colored basal/apical distribution. Day-detail outputs are general-only; poster-ready outputs are shared directly under `figures/poster_ready/`.
 
 ## Progression and State-Transition Outputs
 

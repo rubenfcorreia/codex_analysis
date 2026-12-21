@@ -753,6 +753,7 @@ def read_csv_rows(path: Path) -> List[Dict[str, str]]:
     with path.open(newline="") as handle:
         return list(csv.DictReader(handle))
 def write_csv_rows(path: Path, rows: List[Dict[str, Any]], fieldnames: Sequence[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(fieldnames))
         writer.writeheader()
@@ -16946,7 +16947,7 @@ def write_poster_ready_figures(
     )
 
     poster_run_params = results.get("run_parameters", {}) if isinstance(results.get("run_parameters"), dict) else {}
-    poster_root = Path(poster_run_params.get("general_output_root")) if poster_run_params.get("general_output_root") else Path(results.get("figure_output_root") or output_dir)
+    poster_root = Path(results.get("poster_figure_root") or poster_run_params.get("general_output_root")) if (results.get("poster_figure_root") or poster_run_params.get("general_output_root")) else Path(results.get("figure_output_root") or output_dir)
     poster_output_dir = ensure_dir(poster_root / "poster_ready")
     poster_result_root = Path(results.get("output_root") or output_dir)
 

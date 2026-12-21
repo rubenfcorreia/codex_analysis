@@ -796,6 +796,7 @@ def read_csv_rows(path: Path) -> List[Dict[str, str]]:
     with path.open(newline="") as handle:
         return list(csv.DictReader(handle))
 def write_csv_rows(path: Path, rows: List[Dict[str, Any]], fieldnames: Sequence[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(fieldnames))
         writer.writeheader()
@@ -16559,7 +16560,14 @@ def write_analysis_outputs(
                 written_artifacts.append(report_relative_path(path, output_dir))
         mixed = metric_result.get("mixed_model", {})
         if isinstance(mixed, dict):
-            for response_name, rows in (mixed.get("summary_rows") or {}).items():
+            summary_rows = mixed.get("summary_rows") or {}
+            if isinstance(summary_rows, Mapping):
+                summary_groups = summary_rows.items()
+            elif isinstance(summary_rows, list):
+                summary_groups = [("all", summary_rows)]
+            else:
+                summary_groups = []
+            for response_name, rows in summary_groups:
                 if rows:
                     path = metric_root / f"mixed_model_summary_{response_name}.csv"
                     write_csv_rows(path, rows, sorted({key for row in rows for key in row.keys()}))
@@ -16784,9 +16792,9 @@ def write_poster_ready_figures(
     )
 
     poster_run_params = results.get("run_parameters", {}) if isinstance(results.get("run_parameters"), dict) else {}
-    # Poster figures belong to the current run's figure leaf.  The general
-    # output root is shared across presets and must not bypass that leaf.
-    poster_root = Path(results.get("figure_output_root") or output_dir)
+    # Poster figures are shared at the pipeline-level figures root, not inside
+    # a preset-specific figure leaf.
+    poster_root = Path(results.get("poster_figure_root") or results.get("figure_output_root") or output_dir)
     poster_output_dir = ensure_dir(poster_root / "poster_ready")
     poster_result_root = Path(results.get("output_root") or output_dir)
 
@@ -19203,6 +19211,8 @@ def _main_impl(
     save_analysis_results_cache(analysis_results_cache_file, analysis_results_payload)
     with step_scope("analysis outputs"):
         results["figure_output_root"] = str(figure_output_dir or (output_dir / "figures"))
+        poster_root = resolve_repo_path(config.get("comparison_output_root"), REPO_ROOT) / "figures" if config.get("comparison_output_root") else (output_dir / "figures")
+        results["poster_figure_root"] = str(poster_root)
         written_artifacts = write_analysis_outputs(
             output_dir,
             results,
