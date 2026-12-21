@@ -19168,7 +19168,7 @@ def main(
             # siblings. The common parent is the valid artifact root.
             manifest_root = Path(os.path.commonpath([str(output_dir.resolve()), str(figure_root_for_manifest.resolve())]))
     results["output_artifacts"] = collect_output_artifacts(manifest_root, tracked_output_artifacts)
-    if branch_first_figures:
+    if bool(config.get("branch_first_figures", True)):
         results["analysis_layout_validation"] = validate_pooled_analysis_layout(output_dir)
     manifest_payload = jsonable(results)
     manifest_payload["output_root"] = str(manifest_root)
