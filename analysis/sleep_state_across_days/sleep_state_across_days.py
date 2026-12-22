@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional, Sequence, Tuple
 from copy import deepcopy
-from analysis.shared.figure_completeness import build_figure_completeness_report
 import xml.etree.ElementTree as ET
 
 # Keep this standalone workflow single-CPU before NumPy/SciPy/matplotlib load.
@@ -34,6 +33,7 @@ import numpy as np
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+from analysis.shared.figure_completeness import build_figure_completeness_report
 
 SVG_NS = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG_NS)
