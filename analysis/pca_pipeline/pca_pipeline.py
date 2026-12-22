@@ -29,6 +29,24 @@ from analysis.shared.resource_monitor import monitor_resources
 LOGGER = logging.getLogger(__name__)
 
 
+def _normalize_figure_families(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        value = value.split(",")
+    return tuple(dict.fromkeys(str(item).strip().lower() for item in value if str(item).strip()))
+
+
+def _select_pca_figure_payloads(
+    payloads: Sequence[Tuple[str, Dict[str, Any], List[Dict[str, Any]]]],
+    families: Sequence[str],
+) -> list[Tuple[str, Dict[str, Any], List[Dict[str, Any]]]]:
+    selected = set(_normalize_figure_families(families))
+    if not selected or "all" in selected:
+        return list(payloads)
+    return [payload for payload in payloads if any(family in payload[0].lower() for family in selected)]
+
+
 @dataclass
 class PCAConfig:
     movie_expids: Sequence[str]
@@ -37,6 +55,7 @@ class PCAConfig:
     analysis_output_dir: Path | None = None
     figure_output_dir: Path | None = None
     plots_only: bool = False
+    figure_families: Sequence[str] = ()
     window_s: float = 1.0
     min_valid_fraction: float = 0.8
     min_roi_std: float = 1e-9
@@ -63,6 +82,7 @@ class PCAConfig:
             analysis_output_dir=Path(value["analysis_output_dir"]) if value.get("analysis_output_dir") else None,
             figure_output_dir=Path(value["figure_output_dir"]) if value.get("figure_output_dir") else None,
             plots_only=bool(value.get("plots_only", False)),
+            figure_families=_normalize_figure_families(value.get("figure_families", [])),
             window_s=float(value.get("window_s", 1.0)),
             min_valid_fraction=float(value.get("min_valid_fraction", 0.8)),
             min_roi_std=float(value.get("min_roi_std", 1e-9)),
@@ -396,9 +416,13 @@ def run_pca_pipeline(config: PCAConfig, repo_root: Path) -> Dict[str, Any]:
             raise FileNotFoundError(f"PCA plots_only requires existing cache at {payload_path}")
         with payload_path.open("rb") as handle:
             payload = pickle.load(handle)
-        for label, result, rows in payload["figure_payloads"]:
+        selected_payloads = _select_pca_figure_payloads(payload["figure_payloads"], config.figure_families)
+        for label, result, rows in selected_payloads:
             save_pca_figures(layout.figure_root / "standard", label, result, rows)
-        return dict(payload["summary"])
+        summary = dict(payload["summary"])
+        summary["figure_families"] = list(_normalize_figure_families(config.figure_families))
+        summary["figures_regenerated"] = len(selected_payloads)
+        return summary
     all_rows: List[Dict[str, Any]] = []
     contexts: Dict[str, Any] = {}
     figure_payloads: List[Tuple[str, Dict[str, Any], List[Dict[str, Any]]]] = []
@@ -471,12 +495,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Exploratory same-day PCA of soma and bouton activity.")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--plots-only", action="store_true")
+    parser.add_argument("--figure-families", nargs="+", help="Only regenerate PCA figures whose labels contain one of these families (soma, bouton, spine, or all).")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     repo_root = Path(__file__).resolve().parents[2]
     config = _load_config(args.config, repo_root)
     if args.plots_only:
         config.plots_only = True
+    if args.figure_families:
+        config.figure_families = _normalize_figure_families(args.figure_families)
     summary = run_pca_pipeline(config, repo_root)
     LOGGER.info("PCA complete: %d rows across %d days; compartments=%s; skipped=%d", summary["n_rows"], len(summary["days"]), ",".join(summary["compartments"]) or "none", len(summary["skipped_experiments"]))
 

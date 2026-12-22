@@ -268,6 +268,7 @@ Cache controls:
 - `cache.rebuild_expids` forces selected source sessions;
 - changed upstream signatures invalidate dependent stages;
 - `--plots-only` regenerates figures from compatible analysis outputs;
+- PCA additionally supports `--plots-only --figure-families soma bouton spine` for selective cached figure regeneration; poster manifests report missing/partial figure families.
 - `--figures-only` regenerates figures from new-layout caches.
 
 To regenerate figures from a staged result cache:

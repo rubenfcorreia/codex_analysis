@@ -30,3 +30,20 @@ def test_explicit_figure_family_selection_is_independent_of_analysis_selection()
     from analysis.shared.plots.dendrite_plot_support import write_poster_ready_figures
     import inspect
     assert "figure_families" in inspect.signature(write_poster_ready_figures).parameters
+
+
+def test_poster_family_tokens_are_classified(tmp_path: Path):
+    (tmp_path / "poster_ready.svg").write_text("svg")
+    (tmp_path / "poster_4square.svg").write_text("svg")
+    report = build_figure_completeness_report(
+        tmp_path, ["poster_ready.svg", "poster_4square.svg"],
+        expected_families=["poster_ready", "poster_4square"],
+    )
+    assert report["status"] == "complete"
+
+
+def test_pca_family_filter_selects_cached_labels():
+    from analysis.pca_pipeline.pca_pipeline import _select_pca_figure_payloads
+    payloads = [("day_soma", {}, []), ("day_bouton", {}, []), ("day_spine", {}, [])]
+    selected = _select_pca_figure_payloads(payloads, ["soma", "spine"])
+    assert [item[0] for item in selected] == ["day_soma", "day_spine"]

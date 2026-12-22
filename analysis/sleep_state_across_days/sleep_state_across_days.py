@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Mapping, MutableMapping, Optional, Sequence, Tuple
 from copy import deepcopy
+from analysis.shared.figure_completeness import build_figure_completeness_report
 import xml.etree.ElementTree as ET
 
 # Keep this standalone workflow single-CPU before NumPy/SciPy/matplotlib load.
@@ -8711,6 +8712,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sleep_pupil_transition_example_artifacts = sorted(set(sleep_pupil_transition_example_artifacts))
     sleep_pupil_transition_example_per_exp_artifacts = sorted(set(sleep_pupil_transition_example_per_exp_artifacts))
     all_figure_artifacts = sorted(set(figure_artifacts + stacked_area_artifacts + probability_all_artifacts + rem_artifacts + within_day_fraction_artifacts + composition_artifacts + movie_video_artifacts + movie_prev_group_artifacts + movie_wake_video_artifacts + movie_onset_video_artifacts + movie_wake_prev_group_artifacts + movie_pupil_state_artifacts + movie_trial_pupil_artifacts + movie_pupil_transition_artifacts + movie_pupil_transition_example_artifacts + movie_pupil_transition_example_per_exp_artifacts + sleep_pupil_transition_artifacts + sleep_pupil_transition_example_artifacts + sleep_pupil_transition_example_per_exp_artifacts + movie_pupil_percentile_artifacts + movie_pupil_z_artifacts + sleep_pupil_percentile_artifacts + sleep_pupil_z_artifacts + state_montage_artifacts + poster_ready_artifacts + review_state_montage_artifacts))
+    poster_figure_completeness = build_figure_completeness_report(
+        ROOT_DIR,
+        poster_ready_artifacts + poster_4square_artifacts,
+        expected_families=("poster_ready", "poster_4square"),
+    )
 
     manifest = {
         "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
@@ -8764,6 +8770,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "review_state_montage_artifacts": sorted(set(review_state_montage_artifacts)),
         "poster_ready_artifacts": sorted(set(poster_ready_artifacts)),
         "poster_4square_artifacts": sorted(set(poster_4square_artifacts)),
+        "poster_figure_completeness": poster_figure_completeness,
         "state_composition_rows": state_composition_rows,
         "rem_day_presence_rows": rem_day_presence_rows,
         "movie_trial_row_count": len(movie_trial_rows),

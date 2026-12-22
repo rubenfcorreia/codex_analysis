@@ -19164,11 +19164,15 @@ def main(
             )
             written_artifacts.extend(poster_written)
             expected_selection = config.get("poster_figure_families")
+            configured_families = config.get("analysis_families")
             expected_poster_families = (
                 list(expected_selection)
                 if expected_selection is not None
                 else (["mixed_model", "spine_coactivity", "poster_ready"] if bool(config.get("poster_ready_only"))
-                      else [family for family in ("mixed_model", "spine_coactivity", "poster_ready") if family in set(config.get("analysis_families") or []) or family == "poster_ready"])
+                      else [family for family in ("mixed_model", "spine_coactivity", "poster_ready")
+                            if family in set(configured_families or [])]
+                      if configured_families is not None
+                      else ["mixed_model", "spine_coactivity", "poster_ready"])
             )
             results["poster_figure_completeness"] = build_figure_completeness_report(
                 Path(results.get("poster_output_dir") or output_dir),

@@ -14,6 +14,8 @@ def _family_for_path(path: Path) -> str:
         ("correlation", "correlation"),
         ("blank_movie", "state"),
         ("state_", "state"),
+        ("poster_ready", "poster_ready"),
+        ("poster_4square", "poster_4square"),
     ):
         if token in text:
             return family

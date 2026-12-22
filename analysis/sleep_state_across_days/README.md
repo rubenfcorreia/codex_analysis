@@ -9,6 +9,7 @@ See also: [../README.md](../README.md), [../../docs/sleep_state_across_days/READ
 ## Launcher
 
 - `sleep_state_across_days.py`
+- The manifest records poster_figure_completeness, including missing poster artifacts and their on-disk status.
 
 ## Example
 
