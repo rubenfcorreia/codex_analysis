@@ -42,3 +42,27 @@ def test_enabled_presets_use_known_state_labels():
     for preset in presets.values():
         if preset.get("enabled", True):
             assert set(preset["state_comparison_states"]).issubset(allowed)
+
+
+def test_empty_basal_apical_selection_does_not_clear_state_selection():
+    from analysis.shared.plots.dendrite_plot_support import resolve_analysis_state_selections
+
+    states, basal_apical, _ = resolve_analysis_state_selections(
+        {
+            "state_mode": "quiet",
+            "movie_trial_types": ["blank", "movies"],
+            "basal_apical_states": [],
+        },
+        movie_expids=["2026-11-25_01_ESRC039"],
+        sleep_expids=["2026-11-25_02_ESRC039"],
+    )
+    assert "quiet_awake_blank" in states
+    assert "nrem_movies" in states
+    assert basal_apical == []
+
+
+def test_multi_cli_exposes_poster_family_selection():
+    from analysis.shared.plots.dendrite_plot_support import build_arg_parser
+
+    args = build_arg_parser().parse_args(["--poster-families", "mixed_model"])
+    assert args.poster_families == ["mixed_model"]

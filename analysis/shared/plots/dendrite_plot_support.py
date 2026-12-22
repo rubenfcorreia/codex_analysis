@@ -18231,7 +18231,10 @@ def resolve_analysis_state_selections(
     if explicit_state_comparison_raw is not None and explicit_basal_apical_raw is None:
         explicit_basal_apical_raw = explicit_state_comparison_raw
     elif explicit_basal_apical_raw is not None and explicit_state_comparison_raw is None:
-        explicit_state_comparison_raw = explicit_basal_apical_raw
+        # An explicit empty basal/apical selection disables that comparison only;
+        # it must not erase the independent state comparison selection.
+        if parse_list_argument(explicit_basal_apical_raw):
+            explicit_state_comparison_raw = explicit_basal_apical_raw
     state_mode_raw = config.get("state_mode")
     movie_trial_types_raw = config.get("movie_trial_types")
     selection_alerts: List[str] = []
@@ -18530,6 +18533,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--analysis-families",
         nargs="*",
         help="Optional subset of analysis families to select: state, basal_apical, direct_trial_type_comparison, correlation, matrix_similarity, mixed_model, spine_coactivity",
+    )
+    parser.add_argument(
+        "--poster-families",
+        nargs="*",
+        help="Optional poster figure families to regenerate: mixed_model, spine_coactivity, poster_ready",
     )
     parser.add_argument(
         "--comparison-presets",
@@ -19159,20 +19167,23 @@ def main(
                 analysis_cache,
                 source_cache,
                 results,
-                analysis_families=None if bool(config.get("poster_ready_only")) else config.get("analysis_families"),
+                analysis_families=config.get("analysis_families"),
                 figure_families=config.get("poster_figure_families"),
             )
             written_artifacts.extend(poster_written)
             expected_selection = config.get("poster_figure_families")
             configured_families = config.get("analysis_families")
+            configured_family_set = set(configured_families or [])
             expected_poster_families = (
                 list(expected_selection)
                 if expected_selection is not None
-                else (["mixed_model", "spine_coactivity", "poster_ready"] if bool(config.get("poster_ready_only"))
-                      else [family for family in ("mixed_model", "spine_coactivity", "poster_ready")
-                            if family in set(configured_families or [])]
-                      if configured_families is not None
-                      else ["mixed_model", "spine_coactivity", "poster_ready"])
+                else (
+                    [family for family in ("mixed_model", "spine_coactivity")
+                     if family in configured_family_set]
+                    + (["poster_ready"] if configured_family_set else [])
+                    if configured_families is not None
+                    else ["mixed_model", "spine_coactivity", "poster_ready"]
+                )
             )
             results["poster_figure_completeness"] = build_figure_completeness_report(
                 Path(results.get("poster_output_dir") or output_dir),

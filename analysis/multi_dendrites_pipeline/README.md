@@ -33,6 +33,8 @@ These identity and matching results are materialized during the initial
 analysis stage before classification.
 Poster-ready figures are written under `results/poster_ready/multi_dendrites_pipeline/`; ordinary analysis figures remain under `results/multi_dendrites_pipeline/figures/`. Shared non-figure analysis outputs, including general caches, CSVs, and manifests, are stored under `results/multi_dendrites_pipeline/analysis/general/`.
 
+Multi-dendrites is dendrite-only: poster mode selects the state and mixed-model families and does not request spine-coactivity panels. The cross-plane duplicate and putative-neuron grouping cache still runs and remains incrementally reusable. Use --poster-families mixed_model poster_ready to restrict poster regeneration further.
+
 The shared runner resolves an explicit family plan and records it in the manifest
 and cache metadata. Full runs use enabled families from `analysis_families.json`;
 `--plot-profile poster_only` selects the available poster dependencies and
