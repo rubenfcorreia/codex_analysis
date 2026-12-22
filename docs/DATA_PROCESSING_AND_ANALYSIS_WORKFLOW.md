@@ -548,6 +548,14 @@ channel 1) with bouton activity from `ch1` (example channel 0), groups
 same-date sessions as a field-of-view/day, and runs activity, frequency,
 correlation, lag, coincidence, ROI split, progression, and transition work.
 
+The soma/bouton runner now records a resolved family plan in its manifest and
+cache metadata. A normal run uses enabled families from `analysis_families.json`;
+an explicit `analysis_families` list overrides that selection. With no explicit
+list, `--plot-profile poster_only` runs the poster dependencies
+(state, visual response, correlation, and mixed model) while omitting optional
+lag, activity-probability, day-normalized, coincidence, and transition families
+from the family-gated stages. Existing compatible family caches remain reusable.
+
 | Source file | Description |
 | --- | --- |
 | `soma_bouton_pipeline.py` | Loader, context builder, cache manager, analysis/output driver. |

@@ -28,6 +28,7 @@ class FamilyPlan:
 POSTER_FAMILY_DEFAULTS: dict[str, tuple[str, ...]] = {
     "dendrites": ("state", "mixed_model", "spine_coactivity"),
     "multi_dendrites": ("state", "mixed_model", "spine_coactivity"),
+    "soma_bouton": ("state", "visual_response", "correlation", "mixed_model"),
 }
 
 FAMILY_DEPENDENCIES: dict[str, tuple[str, ...]] = {
@@ -35,6 +36,13 @@ FAMILY_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "mixed_model": ("state",),
     "spine_coactivity": ("state",),
     "preferred_state_concordance": ("state",),
+    "visual_response": ("state",),
+    "correlation": ("state",),
+    "lag": ("state",),
+    "activity_probability": ("state",),
+    "day_normalized": ("state",),
+    "coincidence": ("state",),
+    "transitions": ("state",),
 }
 
 

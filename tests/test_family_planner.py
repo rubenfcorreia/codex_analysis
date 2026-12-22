@@ -73,3 +73,14 @@ def test_explicit_selection_can_request_disabled_family():
         family_settings={"preferred_state_concordance": {"enabled": False}},
     )
     assert plan.selected == ("state", "preferred_state_concordance")
+
+
+def test_soma_poster_profile_selects_poster_dependencies():
+    plan = resolve_family_plan(
+        pipeline="soma_bouton",
+        available_families=["state", "visual_response", "correlation", "mixed_model", "lag"],
+        configured_families=None,
+        profile="poster_only",
+    )
+    assert plan.selected == ("state", "visual_response", "correlation", "mixed_model")
+    assert plan.omitted == ("lag",)

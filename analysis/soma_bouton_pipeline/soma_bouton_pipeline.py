@@ -127,6 +127,7 @@ from analysis.cache_builders.incremental_soma_shuffle import load_or_build as lo
 from analysis.shared.classification_cache import apply_cached_visual_classification, load_cached_visual_response_rows, load_classification_records
 from analysis.shared.progression import run_soma_bouton_progression
 from analysis.shared.plot_profiles import apply_plot_profile
+from analysis.shared.family_planner import resolve_family_plan
 from analysis.shared.runtime_diagnostics import annotate_cache_records, finish as finish_runtime_diagnostics, snapshot as snapshot_runtime_diagnostics, summarize_stage_groups
 from analysis.shared.resource_monitor import monitor_resources
 from analysis.shared.serialization_diagnostics import SerializationCollector, set_active_collector
@@ -294,6 +295,46 @@ def _analysis_family_enabled(config: Mapping[str, Any], name: str, default: bool
     if isinstance(family, Mapping) and "enabled" in family:
         return bool(family.get("enabled"))
     return default
+
+
+SOMA_ANALYSIS_FAMILIES = (
+    "state",
+    "day_normalized",
+    "activity_probability",
+    "calcium_events",
+    "visual_response",
+    "coincidence",
+    "correlation",
+    "lag",
+    "mixed_model",
+    "transitions",
+)
+
+
+def _apply_soma_family_plan(config: Mapping[str, Any]) -> Dict[str, Any]:
+    planned = dict(config)
+    poster_mode = bool(planned.get("poster_ready_only"))
+    configured = (
+        None
+        if poster_mode and bool(planned.get("_analysis_families_default_selection"))
+        else planned.get("analysis_families")
+    )
+    plan = resolve_family_plan(
+        pipeline="soma_bouton",
+        available_families=SOMA_ANALYSIS_FAMILIES,
+        configured_families=configured,
+        family_settings=planned.get("analysis_family_settings"),
+        profile=("poster_only" if poster_mode else str(planned.get("plot_profile") or "full")),
+    )
+    settings = copy.deepcopy(dict(planned.get("analysis_family_settings") or {}))
+    for family in SOMA_ANALYSIS_FAMILIES:
+        entry = dict(settings.get(family) or {})
+        entry["enabled"] = family in plan.selected
+        settings[family] = entry
+    planned["analysis_families"] = list(plan.selected)
+    planned["analysis_family_settings"] = settings
+    planned["family_plan"] = plan.as_dict()
+    return planned
 
 
 def load_config_mapping(cfg: Mapping[str, Any], *, base_dir: Path) -> Dict[str, Any]:
@@ -1217,6 +1258,7 @@ def _soma_analysis_results_meta(config: Mapping[str, Any], selected_states_by_mo
         "pairwise_correlation_schema_version": 3,
         "correlation_types": sorted(set(config.get("correlation_types") or ("population_average", "soma_bouton", "soma_pairwise", "bouton_pairwise"))),
         "analysis_family_settings": dict(config.get("analysis_family_settings") or {}),
+        "family_plan": dict(config.get("family_plan") or {}),
         "correlation_family_enabled": _analysis_family_enabled(config, "correlation"),
         "activity_probability_family_enabled": _analysis_family_enabled(config, "activity_probability"),
         "lag_family_enabled": _analysis_family_enabled(config, "lag"),
@@ -1659,6 +1701,8 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     lag_family_enabled = _analysis_family_enabled(config, "lag")
     activity_probability_family_enabled = _analysis_family_enabled(config, "activity_probability")
     day_normalized_family_enabled = _analysis_family_enabled(config, "day_normalized")
+    mixed_model_family_enabled = _analysis_family_enabled(config, "mixed_model")
+    transition_family_enabled = _analysis_family_enabled(config, "transitions")
     if not correlation_family_enabled:
         correlation_types.clear()
     correlation_shuffle_seed = int(config.get("correlation_shuffle_seed", 12345))
@@ -2269,7 +2313,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             )
             write_general_tables = False
 
-    if not config.get("plots_only"):
+    if not config.get("plots_only") and transition_family_enabled:
         transition_results = run_transition_analysis(
             transition_contexts,
             selected_states_by_mode,
@@ -2738,13 +2782,14 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         cohort_bouton_pairwise_summary[cohort_name] = correlation_summary_rows(cohort_bouton_pairwise_rows.get(cohort_name, []))
         cohort_coincidence_summary[cohort_name] = list(run_coincidence_family(cohort_coincidence_rows.get(cohort_name, [])).get("summary_rows", []))
         cohort_state_order = list(analysis_state_order)
-        mixed_model_results[cohort_name] = run_mixed_model_family(
-            cohort_rows,
-            state_comparison_states=cohort_state_order,
-            basal_apical_states=cohort_state_order,
-            shuffle_n=shuffle_n,
-            mixed_model_contrast_p_source=str(config.get("mixed_model_contrast_p_source") or "classical"),
-        )
+        if mixed_model_family_enabled:
+            mixed_model_results[cohort_name] = run_mixed_model_family(
+                cohort_rows,
+                state_comparison_states=cohort_state_order,
+                basal_apical_states=cohort_state_order,
+                shuffle_n=shuffle_n,
+                mixed_model_contrast_p_source=str(config.get("mixed_model_contrast_p_source") or "classical"),
+            )
     mixed_model_contrast_count = sum(
         len(branch.get("contrast_rows", []))
         for cohort_results in (mixed_model_results or {}).values()
@@ -3982,6 +4027,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             },
         },
         "event_detection_method": str(config.get("event_detection_method") or "amplitude"),
+        "family_plan": dict(config.get("family_plan") or {}),
         "visual_response_metric": str(config.get("visual_response_metric") or "mean"),
         "visual_response_cohort": visual_response_cohort,
         "visual_response_trial_types": list(VISUAL_RESPONSE_VISUAL_TRIAL_TYPES),
@@ -4207,6 +4253,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
 
 def run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheContext | None = None) -> Dict[str, Any]:
     """Run one soma preset with isolated task timing and report metadata."""
+    config = _apply_soma_family_plan(config)
     preset_name = str(config.get("comparison_preset_name") or "default")
     cpu_thread_limit = _apply_cpu_thread_limit(config.get("cpu_thread_limit", 1))
     reset_stage_timings(pipeline="soma_bouton_pipeline", preset=preset_name)
