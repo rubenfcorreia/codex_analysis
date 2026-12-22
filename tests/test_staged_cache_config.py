@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from analysis.cache_builders.common import load_json_manifest, save_json_manifest, stage_manifest, load_indexed_records, save_indexed_records
-from analysis.shared.cache_config import normalize_staged_config
+from analysis.shared.cache_config import normalize_staged_config, resolve_staged_paths
 
 
 def test_nested_config_preserves_legacy_keys_and_stage_flags():
@@ -385,3 +385,10 @@ def test_explicit_comparison_preset_names_override_library_enabled_flags(tmp_pat
         base_dir=tmp_path,
     )
     assert config["comparison_preset_names"] == ["disabled_one"]
+
+
+def test_runtime_staged_paths_are_absolute_and_use_analysis_cache(tmp_path: Path):
+    config = normalize_staged_config({"paths": {"output_root": "results/demo", "cache_root": "results/demo/analysis/cache"}}, pipeline="dendrites")
+    resolved = resolve_staged_paths(config, repo_root=tmp_path)
+    assert resolved["output_dir"] == str(tmp_path / "results/demo")
+    assert resolved["cache_paths"]["for_analysis"] == str(tmp_path / "results/demo/analysis/cache/for_analysis")

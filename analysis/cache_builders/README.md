@@ -18,7 +18,7 @@ Run a complete analysis pass with:
 
 Use `soma_bouton` and `analysis/soma_bouton_pipeline/pipeline_config.json` for the soma/bouton pipeline. Experiment membership is edited only in the sibling `experiments.json` file.
 
-Valid caches are reused automatically. To force a stage rebuild, add its name to `cache.rebuild_stages`; to force selected source experiments, add their IDs to `cache.rebuild_expids`. Downstream stages are rebuilt when an upstream signature changes.
+The canonical default is `<output_root>/analysis/cache/<stage>/`; do not place staged caches directly under `<output_root>/cache/`. Valid caches are reused automatically. To force a stage rebuild, add its name to `cache.rebuild_stages`; to force selected source experiments, add their IDs to `cache.rebuild_expids`. Downstream stages are rebuilt when an upstream signature changes.
 
 The staged runner logs `stage=start` and `stage=complete` for each cache stage. The dendrites and soma/bouton launchers also print a final `CACHE STATUS` summary covering source, analysis-table, analysis-result, family, shuffle, and union-row caches. Interpret `reused` as a compatible warm cache, `built` or `rebuilt` as newly generated output, and `skipped` or `disabled` as an intentionally inactive stage.
 
@@ -29,7 +29,7 @@ pre-analysis cache stages and stop before `for_analysis`. This is useful when
 you want to inspect or export the staged source/processed/initial/classification
 artifacts without launching family-dependent analyses.
 
-Regenerate figures from an existing results cache with:
+The results stage is a plot/readback pass: run the full staged pipeline once to build source, processed, initial-analysis, classification, and family results caches, then regenerate figures with:
 
 ```bash
 /home/rubencorreia/miniconda3/envs/sci/bin/python3 -m analysis.cache_builders.run_pipeline_stage \

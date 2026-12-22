@@ -28,7 +28,7 @@ def cache_root(config: Mapping[str, Any], stage: str) -> Path:
         return Path(str(configured))
     root = config.get("cache_root") or (config.get("paths") or {}).get("cache_root")
     if not root:
-        root = Path(config.get("result_root", "results")) / "cache"
+        root = Path(config.get("result_root") or config.get("output_dir", "results")) / "analysis" / "cache"
     return Path(root) / stage
 
 

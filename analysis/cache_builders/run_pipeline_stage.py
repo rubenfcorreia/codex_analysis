@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
-from analysis.shared.cache_config import normalize_staged_config
+from analysis.shared.cache_config import normalize_staged_config, resolve_staged_paths
 from analysis.shared.pipeline_logging import configure_run_logging, log_event, log_exception, log_path
 from analysis.shared.resource_monitor import monitor_resources
 
@@ -15,7 +15,7 @@ from analysis.shared.resource_monitor import monitor_resources
 def run_stage(pipeline: str, stage: str, config_path: Path, overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
     with config_path.open() as handle:
         raw = json.load(handle)
-    config = normalize_staged_config(raw, pipeline=pipeline, base_dir=config_path.parent)
+    config = resolve_staged_paths(normalize_staged_config(raw, pipeline=pipeline, base_dir=config_path.parent), repo_root=Path(__file__).resolve().parents[2])
     if overrides:
         config.update(dict(overrides))
     if stage not in {"for_analysis", "results"}:

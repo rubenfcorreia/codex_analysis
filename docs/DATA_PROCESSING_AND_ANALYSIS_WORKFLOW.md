@@ -261,6 +261,9 @@ Use the driver `--help` and its defaults as the authoritative list.
 Cache controls:
 
 - `cache.mode=incremental` reuses valid experiment records;
+- Staged cache layers are rooted at `<output_root>/analysis/cache/<stage>/`; figures remain under the sibling `<output_root>/figures/`.
+- staged launchers resolve these configured paths against the repository root, so running from another current directory does not create a second cache tree;
+- `for_analysis` and `results` are downstream read/write stages and require the four prerequisite caches to exist and pass compatibility checks;
 - `cache.rebuild_stages` forces selected staged layers;
 - `cache.rebuild_expids` forces selected source sessions;
 - changed upstream signatures invalidate dependent stages;

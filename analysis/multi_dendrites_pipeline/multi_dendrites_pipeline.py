@@ -631,7 +631,7 @@ def main(argv: Sequence[str] | None = None, *, config_override: Mapping[str, Any
         else Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "analysis" / "cache" / "source" / "source_cache.npz"
     )
     source_cache = Path(str(source_cache_path))
-    family_root = Path(str((config.get("cache_paths", {}) or {}).get("for_analysis") or Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "cache"))
+    family_root = Path(str((config.get("cache_paths", {}) or {}).get("for_analysis") or Path(config.get("output_dir", "results/multi_dendrites_pipeline")) / "analysis" / "cache" / "for_analysis"))
     family_cache = family_root / "multi_dendrites_families.npz"
     summary = run_grouping_families(config, source_cache, family_cache, plots_only=bool(config.get("plots_only", False))) if source_cache.exists() else {"status": "source_cache_missing"}
     print(json.dumps({"pipeline": "multi_dendrites", "grouping_cache": str(family_cache), "grouping_summary": summary}, sort_keys=True, default=str))

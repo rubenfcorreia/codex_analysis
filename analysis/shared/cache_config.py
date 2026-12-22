@@ -266,4 +266,31 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
     return config
 
 
-__all__ = ["normalize_staged_config"]
+def resolve_staged_paths(config: Mapping[str, Any], *, repo_root: Path) -> Dict[str, Any]:
+    """Resolve generated-output paths against the repository root."""
+    resolved = deepcopy(dict(config))
+    def absolute(value: Any) -> Any:
+        if value is None:
+            return value
+        path = Path(str(value))
+        return str(path if path.is_absolute() else (repo_root / path).resolve())
+    for key in ("result_root", "output_dir", "analysis_output_dir", "figure_output_dir", "cache_root"):
+        if key in resolved and resolved[key] is not None:
+            resolved[key] = absolute(resolved[key])
+    paths = dict(resolved.get("paths") or {})
+    for key in ("output_root", "cache_root", "figure_root", "analysis_root"):
+        if key in paths and paths[key] is not None:
+            paths[key] = absolute(paths[key])
+    if paths:
+        resolved["paths"] = paths
+    cache_paths = dict(resolved.get("cache_paths") or {})
+    if not cache_paths:
+        root = Path(str(resolved.get("cache_root") or (Path(str(resolved.get("output_dir") or resolved.get("result_root") or "results")) / "analysis" / "cache")))
+        cache_paths = {stage: str(root / stage) for stage in ("source", "processed", "initial_analysis", "classification", "for_analysis", "shuffle", "results")}
+    else:
+        cache_paths = {stage: absolute(path) for stage, path in cache_paths.items()}
+    resolved["cache_paths"] = cache_paths
+    return resolved
+
+
+__all__ = ["normalize_staged_config", "resolve_staged_paths"]

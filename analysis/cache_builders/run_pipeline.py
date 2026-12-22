@@ -14,7 +14,7 @@ from analysis.cache_builders.build_processed_cache import build_processed_cache
 from analysis.cache_builders.build_source_cache import build_source_cache
 from analysis.cache_builders.common import cache_root
 from analysis.cache_builders.run_pipeline_stage import run_stage
-from analysis.shared.cache_config import normalize_staged_config
+from analysis.shared.cache_config import normalize_staged_config, resolve_staged_paths
 from analysis.shared.pipeline_logging import configure_run_logging, log_event, log_exception, log_path
 from analysis.shared.resource_monitor import monitor_resources
 
@@ -30,11 +30,11 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
     ]
     with config_path.open() as handle:
         config = json.load(handle)
-    normalized_config = normalize_staged_config(config, pipeline=pipeline, base_dir=config_path.parent)
+    normalized_config = resolve_staged_paths(normalize_staged_config(config, pipeline=pipeline, base_dir=config_path.parent), repo_root=Path(__file__).resolve().parents[2])
     source_path = None
-    processed_path = _payload_path(config, "processed")
-    initial_path = _payload_path(config, "initial_analysis")
-    classification_path = _payload_path(config, "classification")
+    processed_path = _payload_path(normalized_config, "processed")
+    initial_path = _payload_path(normalized_config, "initial_analysis")
+    classification_path = _payload_path(normalized_config, "classification")
     log_event("INFO", "run=start", pipeline=pipeline, config=config_path)
     for stage_name, function in stage_functions:
         started = time.perf_counter()
@@ -46,8 +46,7 @@ def run_pipeline(config_path: Path, pipeline: str) -> dict[str, Any]:
             raise
         log_event("INFO", "stage=complete", pipeline=pipeline, stage=stage_name, elapsed=f"{time.perf_counter() - started:.1f}s")
     source_manifest = stages["source"]
-    with config_path.open() as handle:
-        config = json.load(handle)
+    config = normalized_config
     source_path = Path(str(source_manifest["records"]["source_cache_path"]))
     def run_cache_stage(stage_name: str, function: Any) -> Any:
         started = time.perf_counter()
