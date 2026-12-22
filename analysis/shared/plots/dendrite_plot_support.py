@@ -47,6 +47,7 @@ from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.state_utils import resolve_repo_path
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
+from analysis.shared.family_planner import resolve_family_plan
 from analysis.shared.union_rows import (
     filter_table_rows_by_states, load_union_rows_cache, save_union_rows_cache,
     union_rows_meta, union_state_labels,
@@ -18628,11 +18629,21 @@ def main(
     for key, value in USER_EDITABLE_DEFAULTS.items():
         if key not in config or config[key] is None:
             config[key] = value
-    if bool(config.get("poster_ready_only")):
-        config["analysis_families"] = ["mixed_model"]
     cpu_thread_limit = apply_cpu_thread_limit(config.get("cpu_thread_limit"))
-    from analysis_families.core import normalize_analysis_families
-    config["analysis_families"] = normalize_analysis_families(config.get("analysis_families"))
+    from analysis_families.core import ANALYSIS_FAMILIES, normalize_analysis_families
+    family_plan = resolve_family_plan(
+        pipeline=pipeline_key,
+        available_families=ANALYSIS_FAMILIES,
+        configured_families=(
+            None
+            if bool(config.get("poster_ready_only")) and bool(config.get("_analysis_families_default_selection"))
+            else config.get("analysis_families")
+        ),
+        family_settings=config.get("analysis_family_settings"),
+        profile=("poster_only" if bool(config.get("poster_ready_only")) else str(config.get("plot_profile") or "full")),
+    )
+    config["analysis_families"] = normalize_analysis_families(family_plan.selected)
+    config["family_plan"] = family_plan.as_dict()
     if bool(config.get("demo")) or args.demo:
         # Demo mode first materializes a fake repository, then reroutes the analysis there.
         demo_output_dir = resolve_repo_path(config.get("output_dir") or DEFAULT_RESULTS_DIR, REPO_ROOT)
@@ -18879,6 +18890,7 @@ def main(
         "compare_states": list(selection_meta.get("compare_states") or []) if selection_meta.get("compare_states") is not None else None,
         "mixed_model_contrast_p_source": mixed_model_contrast_p_source,
         "analysis_families": list(config.get("analysis_families") or []),
+        "family_plan": dict(config.get("family_plan") or {}),
         "shuffle_n": int(shuffle_n),
         "comparison_preset_name": str(config.get("comparison_preset_name") or "default"),
         "comparison_leaf": list(config.get("comparison_leaf") or []) if config.get("comparison_leaf") else None,
@@ -19060,6 +19072,7 @@ def main(
         "mixed_model_only": bool(config.get("mixed_model_only")),
         "mixed_model_contrast_p_source": mixed_model_contrast_p_source,
         "analysis_families": list(config.get("analysis_families") or []),
+        "family_plan": dict(config.get("family_plan") or {}),
         "comparison_preset_name": str(config.get("comparison_preset_name") or "default"),
         "comparison_leaf": list(config.get("comparison_leaf") or []) if config.get("comparison_leaf") else None,
         "generate_shared_general_figures": bool(config.get("generate_shared_general_figures", True)),

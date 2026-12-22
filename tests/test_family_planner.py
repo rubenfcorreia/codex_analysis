@@ -84,3 +84,14 @@ def test_soma_poster_profile_selects_poster_dependencies():
     )
     assert plan.selected == ("state", "visual_response", "correlation", "mixed_model")
     assert plan.omitted == ("lag",)
+
+
+def test_multi_dendrites_poster_profile_uses_available_dependencies():
+    plan = resolve_family_plan(
+        pipeline="multi_dendrites",
+        available_families=["state", "mixed_model", "preferred_state_concordance"],
+        configured_families=None,
+        profile="poster_only",
+    )
+    assert plan.selected == ("state", "mixed_model")
+    assert plan.omitted == ("preferred_state_concordance",)

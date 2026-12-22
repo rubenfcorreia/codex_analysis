@@ -33,6 +33,12 @@ These identity and matching results are materialized during the initial
 analysis stage before classification.
 Poster-ready figures are written under `results/poster_ready/multi_dendrites_pipeline/`; ordinary analysis figures remain under `results/multi_dendrites_pipeline/figures/`. Shared non-figure analysis outputs, including general caches, CSVs, and manifests, are stored under `results/multi_dendrites_pipeline/analysis/general/`.
 
+The shared runner resolves an explicit family plan and records it in the manifest
+and cache metadata. Full runs use enabled families from `analysis_families.json`;
+`--plot-profile poster_only` selects the available poster dependencies and
+reuses compatible family caches. Use `--plots-only` or `--figures-only` when
+only figure regeneration is needed.
+
 For both matching tasks, the correlation uses the raw, uncut movie and sleep
 traces concatenated in recording order without normalization. Cross-plane
 duplicate-segment matching additionally requires adjacent-plane mask/centroid
