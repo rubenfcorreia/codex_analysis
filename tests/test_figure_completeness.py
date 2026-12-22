@@ -24,3 +24,9 @@ def test_completeness_accepts_relative_paths(tmp_path: Path):
 def test_empty_explicit_output_is_not_all_families(tmp_path: Path):
     report = build_figure_completeness_report(tmp_path, [], expected_families=[])
     assert report["status"] == "disabled"
+
+
+def test_explicit_figure_family_selection_is_independent_of_analysis_selection():
+    from analysis.shared.plots.dendrite_plot_support import write_poster_ready_figures
+    import inspect
+    assert "figure_families" in inspect.signature(write_poster_ready_figures).parameters

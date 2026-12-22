@@ -16937,6 +16937,7 @@ def write_poster_ready_figures(
     source_cache: Dict[str, Any],
     results: Dict[str, Any],
     analysis_families: Optional[Sequence[str]] = None,
+    figure_families: Optional[Sequence[str]] = None,
 ) -> List[str]:
     from posters.sleep_dendrite_spine_poster_figure import (
         DEFAULT_HEIGHT_CM as MIXED_POSTER_HEIGHT_CM,
@@ -16985,8 +16986,9 @@ def write_poster_ready_figures(
         return [dict(row) for row in cached_rows]
 
     written: List[str] = []
-    selected_families = set(str(family) for family in (analysis_families or []) if str(family))
-    allow_all_families = analysis_families is None
+    family_selection = figure_families if figure_families is not None else analysis_families
+    selected_families = set(str(family) for family in (family_selection or []) if str(family))
+    allow_all_families = family_selection is None
 
     if allow_all_families or "mixed_model" in selected_families:
         with step_scope("poster figure generation: mixed_model"):
@@ -18588,6 +18590,7 @@ def main(
         "mixed_model_only": True if args.mixed_model_only else None,
         "mixed_model_contrast_p_source": args.mixed_model_contrast_p_source,
         "analysis_families": parse_list_argument(args.analysis_families) or None,
+        "poster_figure_families": parse_list_argument(args.poster_families) if args.poster_families is not None else None,
         "comparison_preset_names": parse_list_argument(args.comparison_presets) or None,
         "comparison_leaf": list(args.comparison_leaf) if args.comparison_leaf else None,
         "plots_only": True if args.plots_only else None,
@@ -19157,12 +19160,15 @@ def main(
                 source_cache,
                 results,
                 analysis_families=None if bool(config.get("poster_ready_only")) else config.get("analysis_families"),
+                figure_families=config.get("poster_figure_families"),
             )
             written_artifacts.extend(poster_written)
+            expected_selection = config.get("poster_figure_families")
             expected_poster_families = (
-                ["mixed_model", "spine_coactivity", "poster_ready"]
-                if bool(config.get("poster_ready_only"))
-                else [family for family in ("mixed_model", "spine_coactivity", "poster_ready") if family in set(config.get("analysis_families") or []) or family == "poster_ready"]
+                list(expected_selection)
+                if expected_selection is not None
+                else (["mixed_model", "spine_coactivity", "poster_ready"] if bool(config.get("poster_ready_only"))
+                      else [family for family in ("mixed_model", "spine_coactivity", "poster_ready") if family in set(config.get("analysis_families") or []) or family == "poster_ready"])
             )
             results["poster_figure_completeness"] = build_figure_completeness_report(
                 Path(results.get("poster_output_dir") or output_dir),

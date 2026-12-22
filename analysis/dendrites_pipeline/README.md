@@ -133,6 +133,8 @@ Use these profiles for common workflows:
 
 - --plot-profile analysis_only computes numerical results and skips family-level figure rendering.
 - --plots-only or --figures-only regenerates figures from compatible saved analysis caches without rerunning numerical families.
+- `--plots-only --poster-families mixed_model` (or `spine_coactivity` /
+  `poster_ready`) selectively regenerates poster families from compatible caches.
 - Change analysis settings normally when you want invalidation; do not use --rebuild unless all cached stages should be discarded.
 
 State aggregation and mixed-model fitting remain cohort-wide statistical stages. They are intentionally refit when the experiment cohort or relevant configuration changes, even when per-experiment inputs are reused.
