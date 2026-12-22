@@ -142,6 +142,7 @@ def normalize_staged_config(raw: Mapping[str, Any], *, pipeline: str, base_dir: 
         if not explicit_families:
             analysis = _deep_merge(dict(analysis), {"families": enabled_families})
         config["analysis_families_file"] = str(families_path)
+        config["_analysis_families_default_selection"] = not explicit_families
 
     for key in ("movie_expids", "sleep_expids", "basal_expids", "apical_expids"):
         _put_if_present(config, inputs, key)

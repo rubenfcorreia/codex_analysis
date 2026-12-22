@@ -392,3 +392,31 @@ def test_runtime_staged_paths_are_absolute_and_use_analysis_cache(tmp_path: Path
     resolved = resolve_staged_paths(config, repo_root=tmp_path)
     assert resolved["output_dir"] == str(tmp_path / "results/demo")
     assert resolved["cache_paths"]["for_analysis"] == str(tmp_path / "results/demo/analysis/cache/for_analysis")
+
+
+def test_family_registry_marks_implicit_selection(tmp_path):
+    from analysis.shared.cache_config import normalize_staged_config
+    import json
+    families = tmp_path / "families.json"
+    families.write_text(json.dumps({"families": {"state": {"enabled": True}, "optional": {"enabled": False}}}))
+    config = normalize_staged_config(
+        {"analysis": {"families_file": str(families)}},
+        pipeline="dendrites",
+        base_dir=tmp_path,
+    )
+    assert config["analysis_families"] == ["state"]
+    assert config["_analysis_families_default_selection"] is True
+
+
+def test_family_registry_preserves_explicit_empty_selection(tmp_path):
+    from analysis.shared.cache_config import normalize_staged_config
+    import json
+    families = tmp_path / "families.json"
+    families.write_text(json.dumps({"families": {"state": {"enabled": True}}}))
+    config = normalize_staged_config(
+        {"analysis": {"families_file": str(families), "families": []}},
+        pipeline="dendrites",
+        base_dir=tmp_path,
+    )
+    assert config["analysis_families"] == []
+    assert config["_analysis_families_default_selection"] is False

@@ -460,7 +460,18 @@ Use `reused` for a compatible warm cache, `built` or `rebuilt` for newly written
 10. Reuse valid family scopes, recompute changed scopes, merge the rows, and
     refit the cohort-wide statistical stages that depend on the complete
     cohort.
-11. Run selected families and write output artifacts.
+11. Resolve the enabled analysis-family plan, including any declared family
+    dependencies, then run selected families and write output artifacts.
+
+For the dendrite pipeline, a normal run uses enabled entries from
+`analysis_families.json`; `analysis_families` in the pipeline config explicitly
+selects families, and `analysis_families: []` deliberately stops before
+family-dependent analysis. `--plot-profile poster_only` selects the poster
+dependency closure when no explicit family list is supplied. It can therefore be
+run after a previous full run: compatible family caches are reused, missing or
+invalidated families are computed, and poster figures are regenerated.
+Use `--plots-only`/`--figures-only` when numerical analysis is already complete
+and only the figures need to be redone.
 
 ### Dendrite source modules
 

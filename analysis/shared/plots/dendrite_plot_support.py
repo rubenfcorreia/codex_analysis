@@ -10095,9 +10095,13 @@ def analysis_day_chunk_cache_path(cache_path: Path) -> Path:
 FAMILY_RESULT_CACHE_STAGES = (
     "visual_response",
     "state",
+    "day_normalized",
+    "activity_probability",
+    "basal_apical",
     "direct_trial_type_comparison",
     "mixed_model",
     "spine_coactivity",
+    "preferred_state_concordance",
     "correlation",
     "matrix_similarity",
 )
