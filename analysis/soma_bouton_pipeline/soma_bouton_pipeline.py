@@ -1703,6 +1703,8 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     day_normalized_family_enabled = _analysis_family_enabled(config, "day_normalized")
     mixed_model_family_enabled = _analysis_family_enabled(config, "mixed_model")
     transition_family_enabled = _analysis_family_enabled(config, "transitions")
+    visual_family_enabled = _analysis_family_enabled(config, "visual_response")
+    coincidence_family_enabled = _analysis_family_enabled(config, "coincidence")
     if not correlation_family_enabled:
         correlation_types.clear()
     correlation_shuffle_seed = int(config.get("correlation_shuffle_seed", 12345))
@@ -2390,58 +2392,76 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         if staged_classification:
             visual_response_rows = apply_cached_visual_classification(visual_response_rows, staged_classification)
 
-    visual_scope_signatures = _family_scope_signatures(visual_response_rows)
-    coincidence_scope_signatures = _family_scope_signatures(coincidence_rows)
-    visual_family_meta["scope_signatures"] = visual_scope_signatures
-    coincidence_family_meta["scope_signatures"] = coincidence_scope_signatures
-    visual_family_cache = None
-    visual_reusable_rows = load_reusable_family_scope_rows(
-        analysis_results_cache_file, "visual_response", visual_scope_signatures,
-        rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
-        expected_family_meta=visual_family_meta,
-    )
-    scope_reuse_summary["visual_response"] = family_scope_reuse_report("visual_response", visual_scope_signatures, visual_reusable_rows)
-    if not bool(config.get("rebuild")):
-        visual_family_cache, visual_family_status = load_family_results_cache(
-            visual_family_cache_file,
-            expected_meta=visual_family_meta,
-            rebuild=bool(config.get("analysis_results_rebuild")),
+    if visual_family_enabled:
+        visual_scope_signatures = _family_scope_signatures(visual_response_rows)
+        coincidence_scope_signatures = _family_scope_signatures(coincidence_rows)
+        visual_family_meta["scope_signatures"] = visual_scope_signatures
+        coincidence_family_meta["scope_signatures"] = coincidence_scope_signatures
+        visual_family_cache = None
+        visual_reusable_rows = load_reusable_family_scope_rows(
+            analysis_results_cache_file, "visual_response", visual_scope_signatures,
+            rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
+            expected_family_meta=visual_family_meta,
         )
-    if isinstance(visual_family_cache, dict) and isinstance(visual_family_cache.get("analysis_results"), dict):
-        visual_response_family = dict(visual_family_cache["analysis_results"])
-        visual_response_day_rows = list(visual_response_family.get("day_rows", []))
-        visual_response_rows = list(visual_response_family.get("rows", visual_response_rows))
-    else:
-        visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
-        visual_response_day_rows = shared_visual_response_day_rows(visual_response_rows)
-        with step_scope("visual-response family aggregation", task="visual_response"):
-            visual_response_family = run_visual_response_family(
-                visual_response_rows,
-                cohort=visual_response_cohort,
-                response_metric=visual_response_metric,
+        scope_reuse_summary["visual_response"] = family_scope_reuse_report("visual_response", visual_scope_signatures, visual_reusable_rows)
+        if not bool(config.get("rebuild")):
+            visual_family_cache, visual_family_status = load_family_results_cache(
+                visual_family_cache_file,
+                expected_meta=visual_family_meta,
+                rebuild=bool(config.get("analysis_results_rebuild")),
             )
-        visual_response_family["day_rows"] = visual_response_day_rows
+        if isinstance(visual_family_cache, dict) and isinstance(visual_family_cache.get("analysis_results"), dict):
+            visual_response_family = dict(visual_family_cache["analysis_results"])
+            visual_response_day_rows = list(visual_response_family.get("day_rows", []))
+            visual_response_rows = list(visual_response_family.get("rows", visual_response_rows))
+        else:
+            visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
+            visual_response_day_rows = shared_visual_response_day_rows(visual_response_rows)
+            with step_scope("visual-response family aggregation", task="visual_response"):
+                visual_response_family = run_visual_response_family(
+                    visual_response_rows,
+                    cohort=visual_response_cohort,
+                    response_metric=visual_response_metric,
+                )
+            visual_response_family["day_rows"] = visual_response_day_rows
 
-    coincidence_family_cache, coincidence_family_status = (None, "not_checked")
-    coincidence_reusable_rows = load_reusable_family_scope_rows(
-        analysis_results_cache_file, "coincidence", coincidence_scope_signatures,
-        rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
-        expected_family_meta=coincidence_family_meta,
-    )
-    scope_reuse_summary["coincidence"] = family_scope_reuse_report("coincidence", coincidence_scope_signatures, coincidence_reusable_rows)
-    if not bool(config.get("rebuild")):
-        coincidence_family_cache, coincidence_family_status = load_family_results_cache(
-            coincidence_family_cache_file,
-            expected_meta=coincidence_family_meta,
-            rebuild=bool(config.get("analysis_results_rebuild")),
-        )
-    if isinstance(coincidence_family_cache, dict) and isinstance(coincidence_family_cache.get("analysis_results"), dict):
-        coincidence_family_results = dict(coincidence_family_cache["analysis_results"])
     else:
-        coincidence_rows = _merge_reusable_family_rows(coincidence_rows, coincidence_reusable_rows)
-        with step_scope("coincidence family aggregation", task="coincidence"):
-            coincidence_family_results = run_coincidence_family(coincidence_rows)
-    coincidence_summary_rows = list(coincidence_family_results.get("summary_rows", []))
+        visual_response_rows = []
+        visual_response_day_rows = []
+        visual_response_family = {"rows": [], "day_rows": [], "summary_rows": []}
+        visual_family_cache = None
+        scope_reuse_summary["visual_response"] = {"status": "disabled", "requested": 0, "reused": 0, "recomputed": 0}
+
+    if coincidence_family_enabled:
+        coincidence_scope_signatures = _family_scope_signatures(coincidence_rows)
+        coincidence_family_meta["scope_signatures"] = coincidence_scope_signatures
+        coincidence_family_cache, coincidence_family_status = (None, "not_checked")
+        coincidence_reusable_rows = load_reusable_family_scope_rows(
+            analysis_results_cache_file, "coincidence", coincidence_scope_signatures,
+            rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
+            expected_family_meta=coincidence_family_meta,
+        )
+        scope_reuse_summary["coincidence"] = family_scope_reuse_report("coincidence", coincidence_scope_signatures, coincidence_reusable_rows)
+        if not bool(config.get("rebuild")):
+            coincidence_family_cache, coincidence_family_status = load_family_results_cache(
+                coincidence_family_cache_file,
+                expected_meta=coincidence_family_meta,
+                rebuild=bool(config.get("analysis_results_rebuild")),
+            )
+        if isinstance(coincidence_family_cache, dict) and isinstance(coincidence_family_cache.get("analysis_results"), dict):
+            coincidence_family_results = dict(coincidence_family_cache["analysis_results"])
+        else:
+            coincidence_rows = _merge_reusable_family_rows(coincidence_rows, coincidence_reusable_rows)
+            with step_scope("coincidence family aggregation", task="coincidence"):
+                coincidence_family_results = run_coincidence_family(coincidence_rows)
+        coincidence_summary_rows = list(coincidence_family_results.get("summary_rows", []))
+
+    else:
+        coincidence_rows = []
+        coincidence_summary_rows = []
+        coincidence_family_results = {"summary_rows": [], "counts": {}}
+        coincidence_family_cache = None
+        scope_reuse_summary["coincidence"] = {"status": "disabled", "requested": 0, "reused": 0, "recomputed": 0}
 
     movie_activity_rows = [row for row in activity_rows if str(row.get("mode") or "") == "movie"]
     sleep_activity_rows = [row for row in activity_rows if str(row.get("mode") or "") == "sleep"]
@@ -2780,7 +2800,10 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         cohort_correlation_summary[cohort_name] = correlation_summary_rows(cohort_correlation_rows.get(cohort_name, []))
         cohort_soma_pairwise_summary[cohort_name] = correlation_summary_rows(cohort_soma_pairwise_rows.get(cohort_name, []))
         cohort_bouton_pairwise_summary[cohort_name] = correlation_summary_rows(cohort_bouton_pairwise_rows.get(cohort_name, []))
-        cohort_coincidence_summary[cohort_name] = list(run_coincidence_family(cohort_coincidence_rows.get(cohort_name, [])).get("summary_rows", []))
+        cohort_coincidence_summary[cohort_name] = (
+            list(run_coincidence_family(cohort_coincidence_rows.get(cohort_name, [])).get("summary_rows", []))
+            if coincidence_family_enabled else []
+        )
         cohort_state_order = list(analysis_state_order)
         if mixed_model_family_enabled:
             mixed_model_results[cohort_name] = run_mixed_model_family(
