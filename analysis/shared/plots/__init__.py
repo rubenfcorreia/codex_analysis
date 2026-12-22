@@ -25,6 +25,7 @@ _EXPORTS = {
     "visual_response_figure_output_dir": (".visual_response", "visual_response_figure_output_dir"),
     "write_blank_movie_state_boxplot_figure": (".poster_ready", "write_blank_movie_state_boxplot_figure"),
     "write_state_mixed_model_poster_figure": (".poster_ready", "write_state_mixed_model_poster_figure"),
+    "write_combined_state_mixed_model_poster_figure": (".poster_ready", "write_combined_state_mixed_model_poster_figure"),
     "write_visual_response_poster_figure": (".poster_ready", "write_visual_response_poster_figure"),
 }
 

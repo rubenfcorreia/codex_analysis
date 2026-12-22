@@ -215,8 +215,15 @@ def split_rows_by_cohort(rows: Sequence[Mapping[str, Any]], *, cohort_key: str =
     return grouped
 
 
+def _normalize_poster_mixed_model_term(term: Any) -> str:
+    text = str(term or "")
+    if text.startswith("C(state)[T.") and text.endswith("]"):
+        return "state[" + text[len("C(state)[T."):-1] + "]"
+    return text
+
+
 def _poster_mixed_model_term_kind(term: str) -> str:
-    term = str(term or "")
+    term = _normalize_poster_mixed_model_term(term)
     if term == "Intercept":
         return "intercept"
     if ":" in term:
@@ -229,7 +236,7 @@ def _poster_mixed_model_term_kind(term: str) -> str:
 
 
 def _poster_mixed_model_term_value_label(term: str) -> str:
-    text = str(term or "")
+    text = _normalize_poster_mixed_model_term(term)
     if text.startswith("state[") and text.endswith("]"):
         return text[len("state[") : -1]
     if text.startswith("compartment[") and text.endswith("]"):
@@ -238,7 +245,7 @@ def _poster_mixed_model_term_value_label(term: str) -> str:
 
 
 def _poster_mixed_model_term_label(term: str) -> str:
-    term = str(term or "")
+    term = _normalize_poster_mixed_model_term(term)
     if term == "Intercept":
         return term
     if ":" in term:
@@ -254,8 +261,8 @@ def _poster_mixed_model_term_label(term: str) -> str:
 
 def _mixed_model_term_state_keys(term: str) -> set[str]:
     keys: set[str] = set()
-    for part in str(term or "").split(":"):
-        part = str(part or "")
+    for part in _normalize_poster_mixed_model_term(term).split(":"):
+        part = _normalize_poster_mixed_model_term(part)
         if part.startswith("state[") and part.endswith("]"):
             keys.add(normalize_state_label(part[len("state[") : -1]))
         elif part.startswith("state:"):
@@ -1684,7 +1691,7 @@ def _poster_mixed_model_significant_states(rows: Sequence[Mapping[str, Any]], *,
     for row in rows:
         if not isinstance(row, Mapping):
             continue
-        term = str(row.get("term") or "")
+        term = _normalize_poster_mixed_model_term(row.get("term"))
         if not term.startswith("state["):
             continue
         p_value = row.get(p_value_key)
@@ -2001,7 +2008,7 @@ def write_state_mixed_model_poster_figure(
         resp_basal, resp_apical, resp_other = _split_dendrite_state_values(resp)
         nonresp_basal, nonresp_apical, nonresp_other = _split_dendrite_state_values(nonresp)
         candidate_order: list[str] = []
-        for candidate in list(state_order) + list(resp.keys()) + list(nonresp.keys()):
+        for candidate in list(state_order):
             base = str(candidate)
             for prefix in ("basal_", "apical_"):
                 if base.startswith(prefix):
@@ -2133,6 +2140,72 @@ def write_state_mixed_model_poster_figure(
     fig.suptitle(f"{entity_label.capitalize()} {title}", fontsize=FIGURE_TITLE_FS, y=0.985)
     output_path = out_dir / f"{stem}.svg"
     return _write_figure(fig, output_path)
+
+def write_combined_state_mixed_model_poster_figure(
+    *,
+    output_dir: Path | str,
+    entity_label: str,
+    dff_mixed_model_rows: Mapping[str, Any] | Sequence[Mapping[str, Any]] | Any,
+    frequency_mixed_model_rows: Mapping[str, Any] | Sequence[Mapping[str, Any]] | Any,
+    state_order: Sequence[str],
+    output_stem: Optional[str] = None,
+    mixed_model_contrast_p_source: str = "classical",
+    title: str = "Df/F and event frequency mixed models",
+    dff_preferred_response_keys: Sequence[str] | None = None,
+    frequency_preferred_response_keys: Sequence[str] | None = None,
+) -> Optional[str]:
+    '''Write the side-by-side Df/F and frequency forest-plot poster figure.'''
+    if plt is None:
+        return None
+
+    def _rows_by_cohort(value: Any) -> dict[str, list[dict[str, Any]]]:
+        if isinstance(value, Mapping) and ("responsive" in value or "nonresponsive" in value):
+            result: dict[str, list[dict[str, Any]]] = {}
+            for cohort in ("responsive", "nonresponsive"):
+                branch = value.get(cohort)
+                if isinstance(branch, Mapping):
+                    result[cohort] = filter_mixed_model_terms_to_states(
+                        _select_mixed_model_rows(branch, preferred_response_keys=dff_preferred_response_keys), state_order
+                    )
+            return result
+        rows = filter_mixed_model_terms_to_states(_select_mixed_model_rows(value, preferred_response_keys=dff_preferred_response_keys), state_order)
+        return {"responsive": rows, "nonresponsive": rows}
+
+    dff_rows = _rows_by_cohort(dff_mixed_model_rows)
+    original_dff_keys = dff_preferred_response_keys
+    dff_preferred_response_keys = frequency_preferred_response_keys
+    frequency_rows = _rows_by_cohort(frequency_mixed_model_rows)
+    dff_preferred_response_keys = original_dff_keys
+    out_dir = _ensure_dir(Path(output_dir))
+    stem = output_stem or f"{entity_label}_state_mixed_model_side_by_side_poster_ready"
+    p_source = _normalize_mixed_model_contrast_p_source(mixed_model_contrast_p_source)
+    p_source_label = "shuffle p" if p_source == "shuffle" else "classical p"
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(cm_to_inch(28.0), cm_to_inch(MIXED_MODEL_HEIGHT_CM)),
+        squeeze=False,
+    )
+    panel_specs = (
+        (axes[0, 0], dff_rows, "Df/F", "Mean response"),
+        (axes[0, 1], frequency_rows, "Frequency", "Calcium event frequency (per min)"),
+    )
+    for ax, rows_by_cohort, metric_label, ylabel in panel_specs:
+        rows = list(rows_by_cohort.get("responsive", [])) + list(rows_by_cohort.get("nonresponsive", []))
+        if not rows:
+            ax.text(0.5, 0.5, "No valid mixed-model fit", ha="center", va="center", fontsize=FIGURE_NOTE_FS)
+            ax.set_axis_off()
+            continue
+        _forest_panel(
+            ax,
+            rows,
+            title=f"{metric_label} ({p_source_label})",
+            ylabel="Estimate (95% CI)",
+            show_legend=True,
+        )
+        ax.text(0.98, 0.02, ylabel, transform=ax.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
+    fig.suptitle(f"{entity_label.capitalize()} {title}", fontsize=FIGURE_TITLE_FS, y=0.985)
+    fig.tight_layout(rect=(0.02, 0.03, 0.98, 0.94))
+    return _write_figure(fig, out_dir / f"{stem}.svg")
 
 def write_paired_state_summary_figure(
     *,

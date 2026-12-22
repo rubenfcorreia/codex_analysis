@@ -26,7 +26,9 @@ from itertools import combinations
 from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# This module lives at <repo>/analysis/shared/plots; parents[2] is the
+# analysis directory, so use the actual repository root for shared outputs.
+REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -185,7 +187,7 @@ def extract_dendrite_token(global_dendrite_id: Any) -> str:
     if len(parts) >= 1:
         return str(parts[-1])
     return "unknown"
-ROOT_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = REPO_ROOT
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 # The file is intentionally grouped into: shared constants, low-level helpers,
@@ -16950,6 +16952,7 @@ def write_poster_ready_figures(
         _significant_state_labels_from_comparison_rows,
         write_blank_movie_state_boxplot_figure,
         write_state_mixed_model_poster_figure,
+        write_combined_state_mixed_model_poster_figure,
         write_visual_response_poster_figure,
     )
 
@@ -17128,7 +17131,12 @@ def write_poster_ready_figures(
                                 combined[cohort].setdefault(f"{compartment}_{canonical_state_label(state)}", []).extend([float(value) for value in arr])
                 return combined
 
-            poster_state_order = selected_mixed_model_state_labels(results) or ["quiet_awake_blank", "quiet_awake_movies", "quiet_awake", "nrem", "rem"]
+            configured_state_order = [
+                str(state).strip()
+                for state in poster_run_params.get("state_comparison_states", [])
+                if str(state).strip() and "pupil" not in str(state).lower()
+            ]
+            poster_state_order = configured_state_order or selected_mixed_model_state_labels(results) or ["quiet_awake_blank", "quiet_awake_movies", "quiet_awake", "nrem", "rem"]
             blank_state_order = ["quiet_awake_blank", "nrem_blank", "rem_blank"]
             movie_state_order = ["quiet_awake_movies", "nrem_movies", "rem_movies"]
 
@@ -17192,7 +17200,7 @@ def write_poster_ready_figures(
                 if rows:
                     if entity_key == "dendrite":
                         for compartment in visual_compartments:
-                            compartment_rows = [row for row in rows if str(row.get("compartment") or "") == str(compartment)]
+                            compartment_rows = [row for row in rows if _poster_compartment_matches(row.get("compartment"), (compartment,))]
                             if not compartment_rows:
                                 continue
                             compartment_dir = ensure_dir(visual_dir / str(compartment))
@@ -17273,6 +17281,25 @@ def write_poster_ready_figures(
                         )
                         if frequency_path:
                             written.append(report_relative_path(Path(frequency_path), output_dir))
+                        combined_path = write_combined_state_mixed_model_poster_figure(
+                            output_dir=mixed_dir,
+                            entity_label=entity_key,
+                            dff_mixed_model_rows={
+                                "responsive": responsive_mixed,
+                                "nonresponsive": nonresponsive_mixed,
+                            },
+                            frequency_mixed_model_rows={
+                                "responsive": responsive_mixed,
+                                "nonresponsive": nonresponsive_mixed,
+                            },
+                            state_order=poster_state_order,
+                            output_stem=f"{entity_key}_state_mixed_model_side_by_side_poster_ready",
+                            mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+                            dff_preferred_response_keys=("mean_dendrite_activity", "mean") if entity_key == "dendrite" else ("mean_spine_activity_per_dendrite", "mean", "mean_dendrite_activity"),
+                            frequency_preferred_response_keys=("dendrite_event_frequency_per_min", "event_frequency_per_min") if entity_key == "dendrite" else ("spine_event_frequency_per_min", "event_frequency_per_min"),
+                        )
+                        if combined_path:
+                            written.append(report_relative_path(Path(combined_path), output_dir))
                 blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 movie_rows = [row for row in movie_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 non_blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() != "responsive"]
@@ -18287,9 +18314,23 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         return False
 
     base_output_dir = resolve_repo_path(config.get("output_dir") or DEFAULT_RESULTS_DIR, REPO_ROOT)
-    shared_cache_path = resolve_repo_path(config.get("cache_path") or (base_output_dir / DEFAULT_CACHE_DIRNAME / DEFAULT_CACHE_NAME), REPO_ROOT)
+    configured_source_root = (config.get("cache_paths") or {}).get("source")
+    default_cache_path = (
+        Path(str(configured_source_root)) / "source_cache.npz"
+        if configured_source_root
+        else base_output_dir / DEFAULT_CACHE_DIRNAME / DEFAULT_CACHE_NAME
+    )
+    shared_cache_path = resolve_repo_path(config.get("cache_path") or default_cache_path, REPO_ROOT)
 
     child_script = Path(__file__).resolve()
+    pipeline_key = str(config.get("pipeline", {}).get("name") if isinstance(config.get("pipeline"), Mapping) else config.get("pipeline") or "dendrites").strip().lower()
+    pipeline_dir_name = "multi_dendrites_pipeline" if pipeline_key == "multi_dendrites" else "dendrites_pipeline"
+    child_import_paths = [str(REPO_ROOT), str(REPO_ROOT / "analysis"), str(REPO_ROOT / "analysis" / pipeline_dir_name), str(REPO_ROOT / "analysis" / "dendrites_pipeline")]
+    child_env = os.environ.copy()
+    existing_pythonpath = child_env.get("PYTHONPATH")
+    if existing_pythonpath:
+        child_import_paths.append(existing_pythonpath)
+    child_env["PYTHONPATH"] = os.pathsep.join(child_import_paths)
     preset_configs: Dict[str, Dict[str, Any]] = {}
     preset_state_maps = []
     for preset_name, overrides in plan.presets:
@@ -18307,7 +18348,7 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
     union_states_by_mode = union_state_labels(preset_state_maps)
     for preset_index, (preset_name, overrides) in enumerate(plan.presets):
         safe_name = safe_filename_component(preset_name)
-        preset_output_dir = base_output_dir / safe_name
+        preset_output_dir = base_output_dir / "analysis" / safe_name
         preset_cache_path = preset_output_dir / DEFAULT_CACHE_DIRNAME / f"{shared_cache_path.stem}_{safe_name}.npz"
         preset_config = copy.deepcopy(config)
         preset_config.pop("comparison_presets", None)
@@ -18324,7 +18365,7 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config["cache_path"] = str(shared_cache_path)
         preset_config["analysis_run_cache_path"] = str(preset_cache_path)
         preset_config["analysis_results_cache_path"] = None
-        preset_config["shared_union_rows_cache_path"] = str(base_output_dir / "general" / "cache" / "dendrites_union_rows_cache.npz")
+        preset_config["shared_union_rows_cache_path"] = str(base_output_dir / "analysis" / "general" / "cache" / "dendrites_union_rows_cache.npz")
         generate_once = preset_index == 0
         preset_rebuild = bool(config.get("rebuild")) if generate_once else False
         preset_config["rebuild"] = preset_rebuild
@@ -18337,7 +18378,7 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_figure_root = base_output_dir / "figures" / safe_name
         preset_config["figure_output_dir"] = str(branch_leaf_figure_root(preset_figure_root, "pooled", "all"))
         preset_config["generate_visual_response_entity_figures"] = preset_index == 0 and not bool(preset_config.get("plots_only"))
-        preset_config["general_output_root"] = str(base_output_dir / "general")
+        preset_config["general_output_root"] = str(base_output_dir / "analysis" / "general")
         preset_config["general_figure_root"] = str(base_output_dir / "figures" / "general")
         preset_config["poster_figure_root"] = str(base_output_dir / "figures")
         preset_config["union_state_labels_by_mode"] = union_states_by_mode
@@ -18375,7 +18416,7 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
                 f"[comparison preset] {preset_name} -> {preset_output_dir}",
                 file=sys.stderr,
             )
-            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True)
+            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True, env=child_env)
         finally:
             try:
                 temp_config_path.unlink()
@@ -18402,7 +18443,7 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
                 f"[comparison preset] poster readback -> {plan.reference_preset_name}",
                 file=sys.stderr,
             )
-            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True)
+            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True, env=child_env)
         finally:
             try:
                 temp_config_path.unlink()
@@ -18566,6 +18607,9 @@ def main(
     pipeline_key = str(config.get("pipeline", {}).get("name") if isinstance(config.get("pipeline"), Mapping) else config.get("pipeline") or "dendrites").strip().lower()
     pipeline_dir_name = "multi_dendrites_pipeline" if pipeline_key == "multi_dendrites" else "dendrites_pipeline"
     config.setdefault("poster_output_dir", str(poster_ready_root(REPO_ROOT, pipeline_dir_name)))
+    pipeline_dir = REPO_ROOT / pipeline_dir_name
+    if pipeline_dir.is_dir() and str(pipeline_dir) not in sys.path:
+        sys.path.insert(0, str(pipeline_dir))
     if config.get("comparison_presets"):
         if run_comparison_preset_subprocesses(config):
             return 0
@@ -18581,11 +18625,8 @@ def main(
         if key not in config or config[key] is None:
             config[key] = value
     if bool(config.get("poster_ready_only")):
-        config["analysis_families"] = ["mixed_model", "spine_coactivity"]
+        config["analysis_families"] = ["mixed_model"]
     cpu_thread_limit = apply_cpu_thread_limit(config.get("cpu_thread_limit"))
-    pipeline_dir = REPO_ROOT / pipeline_dir_name
-    if pipeline_dir.is_dir() and str(pipeline_dir) not in sys.path:
-        sys.path.insert(0, str(pipeline_dir))
     from analysis_families.core import normalize_analysis_families
     config["analysis_families"] = normalize_analysis_families(config.get("analysis_families"))
     if bool(config.get("demo")) or args.demo:

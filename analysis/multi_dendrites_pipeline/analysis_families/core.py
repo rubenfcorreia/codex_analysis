@@ -636,9 +636,8 @@ def run_spine_coactivity_family_block(
         "selection": spine_coactivity_results.get("selection", {}),
     }
     results["alerts"].extend(spine_coactivity_results.get("alerts", []))
-    if output_dir is not None and generate_family_figures:
-        with step_scope("figure generation: spine_coactivity"):
-            render_analysis_family_figures(output_dir, results, cache, "spine_coactivity", figure_root=figure_root)
+    # Multi-dendrites poster output is dendrite-only. Keep the coactivity
+    # analysis/cache available, but do not emit the unused spine poster figure.
 
 
 def run_preferred_state_concordance_family_block(cache: Dict[str, Any], results: Dict[str, Any], *, state_comparison_states: Sequence[str], output_dir: Optional[Any] = None, figure_root: Optional[Any] = None, scope_keys: Optional[Sequence[str]] = None) -> None:
@@ -971,7 +970,7 @@ def run_cached_analysis(
                 plot_day_normalized(
                     day_result,
                     ((Path(figure_root) if figure_root is not None else (Path(output_dir) / "figures")) / "day_normalized"),
-                    poster_output_dir=poster_ready_root(Path(__file__).resolve().parents[2], "multi_dendrites_pipeline"),
+                    poster_output_dir=poster_ready_root(Path(__file__).resolve().parents[3], "multi_dendrites_pipeline"),
                 )
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "day_normalized", results, base_meta=analysis_results_meta)

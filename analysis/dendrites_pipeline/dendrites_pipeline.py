@@ -16810,6 +16810,7 @@ def write_poster_ready_figures(
         write_blank_movie_state_boxplot_figure,
         write_paired_state_summary_figure,
         write_state_mixed_model_poster_figure,
+        write_combined_state_mixed_model_poster_figure,
         write_visual_response_poster_figure,
     )
 
@@ -17113,7 +17114,7 @@ def write_poster_ready_figures(
                 if rows:
                     if entity_key == "dendrite":
                         for compartment in visual_compartments:
-                            compartment_rows = [row for row in rows if str(row.get("compartment") or "") == str(compartment)]
+                            compartment_rows = [row for row in rows if _poster_compartment_matches(row.get("compartment"), (compartment,))]
                             if not compartment_rows:
                                 continue
                             compartment_dir = ensure_dir(visual_dir / str(compartment))

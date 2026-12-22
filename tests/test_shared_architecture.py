@@ -24,6 +24,30 @@ def test_shared_figure_roots_are_canonical() -> None:
     assert poster_ready_root("/tmp/repo", "multi_dendrites_pipeline") == Path("/tmp/repo/results/poster_ready/multi_dendrites_pipeline")
 
 
+def test_soma_poster_preset_fallback_filters_state_families() -> None:
+    from analysis.soma_bouton_pipeline.soma_bouton_pipeline import _filter_poster_preset_rows
+
+    activity_rows = [
+        {"state": "quiet_awake_blank", "mean": 1.0},
+        {"state": "nrem_movies", "mean": 2.0},
+        {"state": "rem", "mean": 3.0},
+    ]
+    assert _filter_poster_preset_rows(
+        activity_rows, "blank_state_comparisons", "state_activity_by_experiment.csv"
+    ) == [activity_rows[0]]
+    assert _filter_poster_preset_rows(
+        activity_rows, "movies_state_comparisons", "state_activity_by_experiment.csv"
+    ) == [activity_rows[1]]
+
+    comparison_rows = [
+        {"state_a": "quiet_awake_blank", "state_b": "nrem_blank"},
+        {"state_a": "quiet_awake_blank", "state_b": "nrem_movies"},
+    ]
+    assert _filter_poster_preset_rows(
+        comparison_rows, "blank_state_comparisons", "state_comparisons_movie.csv"
+    ) == [comparison_rows[0]]
+
+
 def test_split_rows_are_scoped_and_require_two_groups() -> None:
     rows = [
         {"state": "nrem", "split_group": "more_active", "analysis_branch_name": "activity_split", "analysis_basis_name": "nrem"},

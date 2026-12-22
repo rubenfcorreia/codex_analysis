@@ -3,9 +3,9 @@
   "pipeline": {"name": "multi_dendrites", "user_id": "rubencorreia", "repo_base": "/home/rubencorreia/data/Repository"},
   "inputs": {"expids_file": "experiments.json"},
   "comparison_presets_file": "../comparison_presets.json",
-  "output_dir": "../results/multi_dendrites_pipeline",
+  "output_dir": "results/multi_dendrites_pipeline",
   "paths": {
-    "output_root": "../results/multi_dendrites_pipeline",
+    "output_root": "results/multi_dendrites_pipeline",
     "cache_root": "results/multi_dendrites_pipeline/analysis/cache",
     "figure_root": "results/multi_dendrites_pipeline/figures"
   },

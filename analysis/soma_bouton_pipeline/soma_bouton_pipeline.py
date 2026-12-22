@@ -101,6 +101,7 @@ from analysis.shared.plots.poster_ready import (
     write_paired_state_summary_figure,
     write_correlation_poster_figure,
     write_state_mixed_model_poster_figure,
+    write_combined_state_mixed_model_poster_figure,
     write_visual_response_poster_figure,
 )
 from analysis.shared.analysis_families.coincidence import build_bidirectional_coincidence_metrics, prepare_event_info, run_family as run_coincidence_family
@@ -1513,6 +1514,37 @@ def _state_plot_rows_for_branch(
                 payload[key] = value
         scoped_rows.append(payload)
     return annotate_rows_with_split_group(scoped_rows, membership_rows)
+
+
+def _filter_poster_preset_rows(
+    rows: Sequence[Mapping[str, Any]],
+    preset_name: str,
+    csv_name: str,
+) -> List[Dict[str, Any]]:
+    """Filter canonical all-state tables to one poster preset's state family."""
+    preset_key = str(preset_name).strip().lower()
+    if preset_key not in {"blank_state_comparisons", "movies_state_comparisons"}:
+        return [dict(row) for row in rows if isinstance(row, Mapping)]
+    suffix = "_blank" if preset_key == "blank_state_comparisons" else "_movies"
+
+    filtered: List[Dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        state_keys = [
+            canonical_state_label(row.get(key))
+            for key in ("state", "state_a", "state_b", "state_label", "state_display")
+            if row.get(key) is not None
+        ]
+        if csv_name == "state_activity_by_experiment.csv":
+            keep = bool(state_keys) and state_keys[0].endswith(suffix)
+        elif csv_name == "state_comparisons_movie.csv":
+            keep = len(state_keys) >= 2 and all(key.endswith(suffix) for key in state_keys[:2])
+        else:
+            keep = True
+        if keep:
+            filtered.append(dict(row))
+    return filtered
 
 def run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any]]:
     preset_names = _preset_selection_names(config.get("comparison_preset_names"))
@@ -3191,7 +3223,38 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         preset_result_root = resolve_repo_path(config.get("comparison_output_root") or config.get("result_root") or DEFAULT_CONFIG["result_root"], repo_root)
 
         def _load_preset_csv_rows(preset_name: str, csv_name: str) -> List[Dict[str, Any]]:
-            return load_comparison_preset_csv_rows(preset_result_root, preset_name, csv_name, logger=logger)
+            rows = load_comparison_preset_csv_rows(preset_result_root, preset_name, csv_name, logger=logger)
+            if rows:
+                logger.info(
+                    "poster source: preset=%s csv=%s source=preset rows=%d",
+                    preset_name,
+                    csv_name,
+                    len(rows),
+                )
+                return rows
+
+            # Older and staged soma runs keep the canonical tables in the
+            # shared analysis/csv directory rather than duplicating them in
+            # every preset directory.  Reuse those rows after restricting
+            # them to the requested blank/movie state family.
+            fallback_path = general_csv_root / csv_name
+            if not fallback_path.exists():
+                logger.warning(
+                    "poster source unavailable: preset=%s csv=%s fallback=%s",
+                    preset_name,
+                    csv_name,
+                    fallback_path,
+                )
+                return []
+            fallback_rows = _filter_poster_preset_rows(read_csv_rows(fallback_path), preset_name, csv_name)
+            logger.info(
+                "poster source: preset=%s csv=%s source=general_csv rows=%d path=%s",
+                preset_name,
+                csv_name,
+                len(fallback_rows),
+                fallback_path,
+            )
+            return fallback_rows
 
         def _load_all_state_comparison_rows(csv_name: str) -> List[Dict[str, Any]]:
             return load_all_state_comparison_rows(preset_result_root, csv_name, logger=logger)
@@ -3292,6 +3355,25 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                     )
                     if frequency_path:
                         poster_ready_figures.append(str(frequency_path))
+                    combined_path = write_combined_state_mixed_model_poster_figure(
+                        output_dir=mixed_dir,
+                        entity_label=compartment,
+                        dff_mixed_model_rows={
+                            "responsive": mixed_model_results.get("responsive", {}).get(compartment, {}).get("selected_state", {}),
+                            "nonresponsive": mixed_model_results.get("nonresponsive", {}).get(compartment, {}).get("selected_state", {}),
+                        },
+                        frequency_mixed_model_rows={
+                            "responsive": mixed_model_results.get("responsive", {}).get(compartment, {}).get("selected_state", {}),
+                            "nonresponsive": mixed_model_results.get("nonresponsive", {}).get(compartment, {}).get("selected_state", {}),
+                        },
+                        state_order=poster_state_order,
+                        output_stem=f"{compartment}_state_mixed_model_side_by_side_poster_ready",
+                        mixed_model_contrast_p_source=str(config.get("mixed_model_contrast_p_source") or "classical"),
+                        dff_preferred_response_keys=("mean_activity", "mean"),
+                        frequency_preferred_response_keys=("event_frequency_per_min", "frequency"),
+                    )
+                    if combined_path:
+                        poster_ready_figures.append(str(combined_path))
             responsive_significant_states = set()
             nonresponsive_significant_states = set()
             for cohort_label, source, target in (
