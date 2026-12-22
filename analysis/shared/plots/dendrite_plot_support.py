@@ -18590,7 +18590,7 @@ def main(
         "mixed_model_only": True if args.mixed_model_only else None,
         "mixed_model_contrast_p_source": args.mixed_model_contrast_p_source,
         "analysis_families": parse_list_argument(args.analysis_families) or None,
-        "poster_figure_families": parse_list_argument(args.poster_families) if args.poster_families is not None else None,
+        "poster_figure_families": parse_list_argument(getattr(args, "poster_families", None)) if getattr(args, "poster_families", None) is not None else None,
         "comparison_preset_names": parse_list_argument(args.comparison_presets) or None,
         "comparison_leaf": list(args.comparison_leaf) if args.comparison_leaf else None,
         "plots_only": True if args.plots_only else None,
