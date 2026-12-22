@@ -471,7 +471,10 @@ dependency closure when no explicit family list is supplied. It can therefore be
 run after a previous full run: compatible family caches are reused, missing or
 invalidated families are computed, and poster figures are regenerated.
 Use `--plots-only`/`--figures-only` when numerical analysis is already complete
-and only the figures need to be redone.
+and only the figures need to be redone. Poster runs now write
+`poster_figure_completeness` in the manifest, including expected families,
+generated files, missing families, and writer errors. An explicit empty family
+selection no longer means “all poster families.”
 
 ### Dendrite source modules
 

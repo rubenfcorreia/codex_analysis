@@ -128,6 +128,7 @@ from analysis.shared.classification_cache import apply_cached_visual_classificat
 from analysis.shared.progression import run_soma_bouton_progression
 from analysis.shared.plot_profiles import apply_plot_profile
 from analysis.shared.family_planner import resolve_family_plan
+from analysis.shared.figure_completeness import build_figure_completeness_report
 from analysis.shared.runtime_diagnostics import annotate_cache_records, finish as finish_runtime_diagnostics, snapshot as snapshot_runtime_diagnostics, summarize_stage_groups
 from analysis.shared.resource_monitor import monitor_resources
 from analysis.shared.serialization_diagnostics import SerializationCollector, set_active_collector
@@ -3966,6 +3967,12 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         "responsive": _visual_response_unique_count(visual_response_rows, responsive=True),
         "nonresponsive": _visual_response_unique_count(visual_response_rows, responsive=False),
     }
+    poster_figure_completeness = build_figure_completeness_report(
+        poster_output_dir if bool(config.get("generate_poster_ready_figures", True)) else (figure_root / "poster_ready"),
+        poster_ready_figures,
+        expected_families=("visual_response", "mixed_model", "state", "correlation") if bool(config.get("generate_poster_ready_figures", True)) else (),
+        errors=poster_ready_errors,
+    )
     manifest = {
         "config": dict(config),
         "comparison_preset_name": preset_name,
@@ -3985,6 +3992,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         "general_figure_inventory": _figure_inventory(general_figure_root) if general_figure_root is not None else None,
         "roi_split_metrics": roi_split_metrics,
         "mixed_model_validation": mixed_model_validation if "mixed_model_validation" in locals() else {},
+        "poster_figure_completeness": poster_figure_completeness,
         "family_reports": {
             "mixed_model": {"status": "validated", "cohorts": list((mixed_model_validation if "mixed_model_validation" in locals() else {}).keys())},
             "roi_split": {"status": str(roi_split_metrics.get("status")), "row_count": int(roi_split_metrics.get("row_count", 0))},

@@ -48,6 +48,7 @@ from analysis.shared.state_utils import resolve_repo_path
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
 from analysis.shared.family_planner import resolve_family_plan
+from analysis.shared.figure_completeness import build_figure_completeness_report
 from analysis.shared.union_rows import (
     filter_table_rows_by_states, load_union_rows_cache, save_union_rows_cache,
     union_rows_meta, union_state_labels,
@@ -16985,7 +16986,7 @@ def write_poster_ready_figures(
 
     written: List[str] = []
     selected_families = set(str(family) for family in (analysis_families or []) if str(family))
-    allow_all_families = not selected_families
+    allow_all_families = analysis_families is None
 
     if allow_all_families or "mixed_model" in selected_families:
         with step_scope("poster figure generation: mixed_model"):
@@ -17011,7 +17012,7 @@ def write_poster_ready_figures(
         )
         written.append(report_relative_path(coactivity_path, output_dir))
 
-    if allow_all_families or "poster_ready" in selected_families or not selected_families:
+    if allow_all_families or "poster_ready" in selected_families or bool(selected_families):
         with step_scope("poster figure generation: shared poster ready"):
             def _combined_state_values(cohort_payload: Any, metric_key: str) -> Dict[str, List[float]]:
                 combined: Dict[str, List[float]] = {}
@@ -19150,14 +19151,23 @@ def main(
         )
     if bool(config.get("generate_poster_ready_figures", True)):
         with step_scope("poster figure generation"):
-            written_artifacts.extend(
-                write_poster_ready_figures(
-                    output_dir,
-                    analysis_cache,
-                    source_cache,
-                    results,
-                    analysis_families=None if bool(config.get("poster_ready_only")) else config.get("analysis_families"),
-                )
+            poster_written = write_poster_ready_figures(
+                output_dir,
+                analysis_cache,
+                source_cache,
+                results,
+                analysis_families=None if bool(config.get("poster_ready_only")) else config.get("analysis_families"),
+            )
+            written_artifacts.extend(poster_written)
+            expected_poster_families = (
+                ["mixed_model", "spine_coactivity", "poster_ready"]
+                if bool(config.get("poster_ready_only"))
+                else [family for family in ("mixed_model", "spine_coactivity", "poster_ready") if family in set(config.get("analysis_families") or []) or family == "poster_ready"]
+            )
+            results["poster_figure_completeness"] = build_figure_completeness_report(
+                Path(results.get("poster_output_dir") or output_dir),
+                poster_written,
+                expected_families=expected_poster_families,
             )
     if isinstance(analysis_cache.get(STATE_SUMMARY_PAYLOAD_CACHE_KEY), dict):
         save_analysis_day_cache(analysis_cache_file, analysis_cache, meta=analysis_cache_expected_meta)

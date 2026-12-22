@@ -126,6 +126,8 @@ default, and an explicit empty list disables family-dependent analysis.
 ## Incremental reruns
 
 The pipelines use layered caches. Source and processed artifacts are reusable by experiment/day, and family caches reuse unchanged scopes when their source signatures and analysis settings match. A warm rerun therefore recalculates only new or invalidated experiment scopes for the scoped families. Cache summaries report requested, reused, and recomputed scopes.
+Poster manifests also include `poster_figure_completeness`, which records the
+expected poster families and identifies missing files or writer errors.
 
 Use these profiles for common workflows:
 
