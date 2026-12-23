@@ -401,6 +401,29 @@ def test_state_mixed_model_poster_figure_keeps_full_state_order(monkeypatch: pyt
     assert {cohort for _, cohort in captured} == {"responsive", "nonresponsive"}
 
 
+
+def test_apical_only_mixed_model_uses_sleep_state_palette(tmp_path: Path) -> None:
+    from analysis.shared.plots import poster_ready
+
+    state_order = ["apical_quiet_awake_blank", "apical_nrem", "apical_rem"]
+    values = {state: [0.1, 0.2] for state in state_order}
+    output = poster_ready.write_state_mixed_model_poster_figure(
+        output_dir=tmp_path,
+        entity_label="dendrite",
+        responsive_state_values=values,
+        nonresponsive_state_values=values,
+        mixed_model_rows={"responsive": {}, "nonresponsive": {}},
+        state_order=state_order,
+        output_stem="apical_only_mixed_model",
+    )
+
+    assert output is not None
+    svg = Path(output).read_text()
+    assert "#f58518" in svg
+    assert "#54a24b" in svg
+    assert "#e45756" in svg
+    assert "#dd8452" not in svg
+
 def test_audit_detects_nested_and_missing_manifest_artifacts(tmp_path: Path) -> None:
     from analysis.audit_result_layout import audit_roots
     nested = tmp_path / "activity_split" / "nrem" / "figures"
@@ -420,3 +443,63 @@ def test_split_guard_requires_two_groups() -> None:
             "analysis_basis_name": "nrem",
             "roi_split": {"subject_state_rows": [{"split_group": "low"}]},
         })
+
+
+def test_multi_dendrites_shared_poster_outputs_are_written_once(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import sys
+    sys.path.insert(0, str(ROOT_DIR / "analysis" / "dendrites_pipeline"))
+    from analysis.shared.plots import dendrite_plot_support as support
+    from analysis.shared.plots import poster_ready
+
+    def _fake_visual_response(*, output_dir, output_stem, **kwargs):
+        path = Path(output_dir) / f"{output_stem}.svg"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("<svg>shared visual response</svg>")
+        return str(path)
+
+    monkeypatch.setattr(poster_ready, "write_visual_response_poster_figure", _fake_visual_response)
+
+    poster_root = tmp_path / "poster_ready" / "multi_dendrites_pipeline"
+
+    def _results(preset: str, combined_writer: bool) -> dict:
+        preset_dir = poster_root / preset
+        return {
+            "pipeline": "multi_dendrites",
+            "output_root": tmp_path / "analysis",
+            "poster_output_dir": preset_dir,
+            "poster_figure_root": tmp_path / "figures",
+            "dendrite_visual_response": {
+                "rows": [{"compartment": "apical", "animal_id": "a1", "entity_id": "d1"}],
+            },
+            "run_parameters": {
+                "pipeline_name": "multi_dendrites",
+                "comparison_preset_name": preset,
+                "poster_output_dir": str(preset_dir),
+                "poster_figure_root": str(tmp_path / "figures"),
+                "poster_combined_writer": combined_writer,
+            },
+        }
+
+    support.write_poster_ready_figures(
+        tmp_path / "analysis",
+        {},
+        {},
+        _results("all_states", True),
+        analysis_families=["poster_ready"],
+    )
+    combined_path = poster_root / "combined" / "dendrite" / "visual_response" / "apical" / "dendrite_apical_visual_response_poster_ready.svg"
+    assert combined_path.exists()
+    assert not (poster_root / "all_states" / "dendrite" / "visual_response").exists()
+
+    support.write_poster_ready_figures(
+        tmp_path / "analysis",
+        {},
+        {},
+        _results("quiet_blank_movies_sleep_states", False),
+        analysis_families=["poster_ready"],
+    )
+    assert combined_path.exists()
+    assert not (poster_root / "quiet_blank_movies_sleep_states" / "dendrite" / "visual_response").exists()

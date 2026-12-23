@@ -45,6 +45,7 @@ from analysis.shared.result_manifest import AnalysisJobSpec, collect_output_arti
 from analysis.shared.result_layout import resolve_result_layout
 from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.state_utils import resolve_repo_path
+from analysis.shared.state_utils import cohort_display_color, compartment_display_color, compartment_hatch, state_display_color
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
 from analysis.shared.family_planner import resolve_family_plan
@@ -2540,7 +2541,7 @@ def plot_visual_response_entity_figure(
 
     for trace in visual_traces:
         movie_ax.plot(cut_time, trace, color="#F58518", linewidth=0.7, alpha=0.10, zorder=1)
-    movie_ax.plot(cut_time, visual_mean_trace, color="#D97706", linewidth=2.6, zorder=3)
+    movie_ax.plot(cut_time, visual_mean_trace, color=cohort_display_color("responsive"), linewidth=2.6, zorder=3)
     movie_ax.set_title("Movies traces", fontsize=POSTER_TITLE_SIZE - 4)
     movie_ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
     movie_ax.set_ylabel("dF/F", fontsize=POSTER_LABEL_SIZE)
@@ -3096,7 +3097,7 @@ def plot_roi_metrics_figure(
         return None
     fig, axes = plt.subplots(1, len(panels), figsize=(max(6.8, 4.2 * len(panels)), 4.8), squeeze=False)
     cohorts = ("all", "responsive", "nonresponsive")
-    colors = {"all": "#777777", "responsive": "#2ca02c", "nonresponsive": "#d62728"}
+    colors = {"all": "#6b7280", "responsive": "#0072B2", "nonresponsive": "#D55E00"}
     for axis, (label, panel_counts) in zip(axes.ravel(), panels):
         compartments = list(panel_counts)
         x = np.arange(len(compartments))
@@ -3215,7 +3216,7 @@ def plot_spine_regression_qc_checkpoint(
     gs = gridspec.GridSpec(2, 2, figure=fig, height_ratios=[1.0, 1.15])
     ax = fig.add_subplot(gs[0, 0])
     ax.plot(time, dend_trace, color="#4477aa", linewidth=1.2, label="Dendrite dF/F")
-    ax.plot(time, spine_trace, color="#dd8452", linewidth=1.0, alpha=0.9, label="Spine dF/F")
+    ax.plot(time, spine_trace, color="#6b7280", linewidth=1.0, alpha=0.9, label="Spine dF/F")
     ax.plot(time, alpha * dend_trace + intercept, color="#555555", linestyle="--", linewidth=1.1, label="Robust fit")
     ax.set_title("Dendrite and spine traces", fontsize=POSTER_TITLE_SIZE)
     ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
@@ -3261,7 +3262,7 @@ def plot_spine_regression_qc_checkpoint(
         if start < 0 or end <= start or start >= time.size:
             continue
         end_index = min(end - 1, time.size - 1)
-        ax.axvspan(time[start], time[end_index], color="#d62728", alpha=0.14, zorder=3)
+        ax.axvspan(time[start], time[end_index], color="#6b7280", alpha=0.14, zorder=3)
     ax.set_title("Spine-specific trace and event runs", fontsize=POSTER_TITLE_SIZE)
     ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
     ax.set_ylabel("Spine-specific dF/F", fontsize=POSTER_LABEL_SIZE)
@@ -3275,7 +3276,7 @@ def plot_spine_regression_qc_checkpoint(
     if noncoincident_event_runs:
         legend_handles.append(Patch(facecolor="#f58518", edgecolor="none", alpha=0.18, label="Spine event (noncoincident)"))
     if coincident_event_runs:
-        legend_handles.append(Patch(facecolor="#d62728", edgecolor="none", alpha=0.18, label="Spine event (coincident)"))
+        legend_handles.append(Patch(facecolor="#6b7280", edgecolor="none", alpha=0.18, label="Spine event (coincident)"))
     ax.legend(handles=legend_handles, frameon=False, fontsize=POSTER_LEGEND_SIZE, loc="upper right")
     freq_lines = []
     def fmt_rate(value: Any) -> str:
@@ -3723,7 +3724,7 @@ def _mixed_model_observed_mean_payload(
     return summary
 
 def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
-    fallback_palette = ["#1f77b4", "#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B2", "#CCB974", "#64B5CD"]
+    fallback_palette = ["#6b7280", "#9ca3af", "#4b5563", "#d1d5db"]
     if design.get("include_split_group"):
         split_group_reference = design.get("split_group_reference")
         split_group_levels = list(dict.fromkeys([split_group_reference] + [group for group in design.get("split_group_levels", []) if group != split_group_reference])) if split_group_reference is not None else list(design.get("split_group_levels", []))
@@ -3753,7 +3754,7 @@ def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "compartment": compartment_reference,
                 "split_group": None,
                 "label": str(compartment_reference or "reference"),
-                "color": "#1f77b4",
+                "color": "#6b7280",
             }
         ]
         for index, compartment in enumerate(design.get("interaction_compartments", []), start=1):
@@ -3768,7 +3769,7 @@ def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                     }
                 )
         return series_specs
-    return [{"compartment": None, "split_group": None, "label": "predicted mean", "color": "#1f77b4"}]
+    return [{"compartment": None, "split_group": None, "label": "predicted mean", "color": "#6b7280"}]
 
 def _mixed_model_contrast_sort_key(row: Dict[str, Any]) -> Tuple[int, int, int, int, str]:
     contrast_type = str(row.get("contrast_type"))
@@ -4375,11 +4376,10 @@ def plot_spine_coactivity_basal_apical_distribution_figure(
     fig_height = min(max(4.4, 0.58 * len(state_labels) + 2.9), 10.0)
     fig, ax = plt.subplots(figsize=(fig_width, fig_height), squeeze=True)
     state_positions = np.arange(1, len(state_labels) + 1, dtype=float)
-    compartment_colors = {"basal": "#1f77b4", "apical": "#d95f02"}
     compartment_offsets = {"basal": -0.16, "apical": 0.16}
     from matplotlib.patches import Patch
     legend_handles = [
-        Patch(facecolor=compartment_colors.get(compartment, "#444444"), edgecolor="#444444", label=compartment.capitalize())
+        Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch(compartment), label=compartment.capitalize())
         for compartment in compartment_order
     ]
     for state_index, state in enumerate(state_labels):
@@ -4405,15 +4405,20 @@ def plot_spine_coactivity_basal_apical_distribution_figure(
                 showfliers=False,
                 vert=False,
             )
-            _set_boxplot_colors(bp, [compartment_colors.get(compartment, "#444444")])
+            base_color = state_display_color(state)
+            fill_color = compartment_display_color(base_color, compartment)
+            _set_boxplot_colors(bp, [fill_color])
+            for patch in bp.get("boxes", []):
+                patch.set_hatch(compartment_hatch(compartment))
             jitter = np.random.default_rng(91 if compartment == "basal" else 92).uniform(-0.08, 0.08, size=values.size)
             ax.scatter(
                 values,
                 np.full(values.size, pos) + jitter,
                 s=13,
                 alpha=0.45,
-                color=compartment_colors.get(compartment, "#444444"),
-                edgecolor="none",
+                color=fill_color,
+                edgecolor="#444444",
+                linewidth=0.35,
                 zorder=3,
             )
             ax.text(
@@ -4974,10 +4979,10 @@ def plot_mixed_model_forest_figure(
 
     term_colors = {
         "intercept": "#7f7f7f",
-        "state": "#1f77b4",
-        "compartment": "#2ca02c",
+        "state": "#54a24b",
+        "compartment": "#6b7280",
         "split_group": "#9467bd",
-        "interaction": "#ff7f0e",
+        "interaction": "#6b7280",
         "cohort": "#17a2b8",
         "covariate": "#9467bd",
     }
@@ -5200,7 +5205,7 @@ def plot_mixed_model_predicted_means_figure(
             compartment = series_spec.get("compartment")
             split_group = series_spec.get("split_group")
             label = str(series_spec.get("label") or "predicted mean")
-            color = str(series_spec.get("color") or "#1f77b4")
+            color = str(series_spec.get("color") or "#54a24b")
             predicted: List[float] = []
             observed: List[float] = []
             observed_sem: List[float] = []
@@ -5382,10 +5387,10 @@ def plot_mixed_model_contrasts_checkpoint(
     ordered_rows = sorted(rows, key=contrast_sort_key)
     contrast_labels = [_mixed_model_contrast_label(row) for row in ordered_rows]
     type_colors = {
-        "state_pair": "#1f77b4",
-        "basal_apical": "#d95f02",
+        "state_pair": "#54a24b",
+        "basal_apical": "#6b7280",
         "split_group_pair": "#9467bd",
-        "visual_response_cohort": "#17a2b8",
+        "visual_response_cohort": "#0072B2",
     }
     legend_handles = [
         Line2D([0], [0], marker="o", linestyle="none", markerfacecolor=type_colors["state_pair"], markeredgecolor="white", markersize=8, label="state pair"),
@@ -5786,7 +5791,7 @@ def _build_event_detection_example_figure(
     spine_color = "#7a5195"
     dendrite_color = "#4477aa"
     event_color = "#8b0000"
-    spine_event_color = "#d62728"
+    spine_event_color = "#6b7280"
     noncoincident_color = "#f58518"
 
     compact_rc = {
@@ -6939,12 +6944,10 @@ def _render_state_summary_single_panel_figure(
     if not data:
         plt.close(fig)
         return None
-    single_compartment = str(summary.get("compartment_filter") or "").strip().lower() if isinstance(summary, dict) else ""
     def single_state_color(state: str) -> str:
-        if single_compartment == "basal":
-            return state_family_basal_fill_color(state)
-        if single_compartment == "apical":
-            return state_family_apical_fill_color(state)
+        # A single-compartment state summary still uses the canonical sleep-state
+        # palette. Compartment is encoded by the selected output branch, not by
+        # changing the state colors.
         return state_display_color(state)
     box_colors = [single_state_color(state) for state in labels]
     bp = ax.boxplot(data, positions=positions, widths=0.50, patch_artist=True, showfliers=False)
@@ -7554,7 +7557,7 @@ results: Dict[str, Any], fig_dir: Path) -> Optional[str]:
     cbar.ax.tick_params(labelsize=POSTER_FONT_SIZE)
     set_sparse_colorbar_ticks(cbar, nbins=5)
     ax = axes[0, 1]
-    ax.hist(abs_error, bins=min(10, max(3, abs_error.size)), color="#4c72b0", edgecolor="white")
+    ax.hist(abs_error, bins=min(10, max(3, abs_error.size)), color="#6b7280", edgecolor="white")
     ax.set_title("Demo alpha absolute error", fontsize=POSTER_TITLE_SIZE)
     ax.set_xlabel("Absolute error", fontsize=POSTER_LABEL_SIZE)
     ax.set_ylabel("Count", fontsize=POSTER_LABEL_SIZE)
@@ -17016,12 +17019,26 @@ def write_poster_ready_figures(
         or "multi_dendrites_pipeline" in str(poster_output_dir)
         or "multi_dendrites_pipeline" in str(poster_root)
     )
+    combined_output_dir = poster_output_dir.parent / "combined" if is_multi_dendrites else None
+    combined_writer_setting = poster_run_params.get("poster_combined_writer")
+    combined_writer = True if combined_writer_setting is None else bool(combined_writer_setting)
     if is_multi_dendrites:
         # Remove only the legacy root-level artifact that predates preset-scoped
         # multi-dendrites posters; current output is written under entity/family.
         stale_legacy = poster_output_dir / "dendrite_state_mixed_model_poster_ready.svg"
         if stale_legacy.exists():
             stale_legacy.unlink()
+        # Visual-response and correlation figures use the shared, all-observation
+        # payload rather than the active comparison-preset state selection. They
+        # are therefore emitted once under the combined branch instead of being
+        # copied into every preset branch.
+        for redundant_dir in (
+                poster_output_dir / "dendrite" / "visual_response",
+                poster_output_dir / "spine" / "visual_response",
+                poster_output_dir / "correlation",
+            ):
+                if redundant_dir.exists():
+                    shutil.rmtree(redundant_dir)
 
     preset_csv_cache: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
 
@@ -17236,11 +17253,30 @@ def write_poster_ready_figures(
                 responsive_mixed = spec["responsive_mixed"]
                 nonresponsive_mixed = spec["nonresponsive_mixed"]
                 visual_compartments = tuple(spec.get("visual_compartments") or (None,))
+                rows = list(visual_payload.get("rows", [])) if isinstance(visual_payload, dict) else []
+                entity_summary = results.get(f"{entity_key}_visual_response_state_summaries", {})
+                def _contains_payload(value: Any) -> bool:
+                    if isinstance(value, Mapping):
+                        return any(_contains_payload(item) for item in value.values())
+                    if isinstance(value, (list, tuple, set)):
+                        return bool(value)
+                    return value is not None
+                has_entity_payload = bool(rows) or _contains_payload(entity_summary)
+                if entity_key == "spine" and not has_entity_payload:
+                    # Do not create an empty spine tree for pipelines or
+                    # presets that have no usable spine observations.
+                    continue
                 entity_root = ensure_dir(poster_output_dir / entity_key)
-                visual_dir = ensure_dir(entity_root / "visual_response")
+                if is_multi_dendrites:
+                    visual_dir = (
+                        ensure_dir(combined_output_dir / entity_key / "visual_response")
+                        if combined_writer and combined_output_dir is not None
+                        else None
+                    )
+                else:
+                    visual_dir = ensure_dir(entity_root / "visual_response")
                 mixed_dir = ensure_dir(entity_root / "mixed_model")
                 blank_dir = ensure_dir(entity_root / "blank_movie_states")
-                rows = list(visual_payload.get("rows", [])) if isinstance(visual_payload, dict) else []
                 active_preset_name = str(poster_run_params.get("comparison_preset_name") or "").strip()
                 active_activity_rows = _load_preset_csv_rows(active_preset_name, "state_activity_by_experiment.csv") if active_preset_name in {"quiet_blank_movies_sleep_states", "nrem_substates_vs_sleep"} else []
                 active_comparison_rows = _load_preset_csv_rows(active_preset_name, "state_comparisons_movie.csv") if active_preset_name in {"quiet_blank_movies_sleep_states", "nrem_substates_vs_sleep"} else []
@@ -17295,7 +17331,7 @@ def write_poster_ready_figures(
                     preset_compartments.update({"dendrite", "apical_dendrite"})
                     if not is_multi_dendrites:
                         preset_compartments.add("basal_dendrite")
-                if rows:
+                if rows and visual_dir is not None:
                     if entity_key == "dendrite":
                         for compartment in visual_compartments:
                             compartment_rows = [row for row in rows if _poster_compartment_matches(row.get("compartment"), (compartment,))]
@@ -17385,6 +17421,7 @@ def write_poster_ready_figures(
                             mixed_model_contrast_p_source=mixed_model_contrast_p_source,
                             response_label="Calcium event frequency (per min)",
                             compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
+                            show_forest_legend=False,
                         )
                         if frequency_path:
                             written.append(report_relative_path(Path(frequency_path), output_dir))
@@ -17430,6 +17467,7 @@ def write_poster_ready_figures(
                             mixed_model_contrast_p_source=mixed_model_contrast_p_source,
                             dff_preferred_response_keys=("mean_dendrite_activity", "mean") if entity_key == "dendrite" else ("mean_spine_activity_per_dendrite", "mean", "mean_dendrite_activity"),
                             frequency_preferred_response_keys=("dendrite_event_frequency_per_min", "event_frequency_per_min") if entity_key == "dendrite" else ("spine_event_frequency_per_min", "event_frequency_per_min"),
+                            compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
                         )
                         if combined_path:
                             written.append(report_relative_path(Path(combined_path), output_dir))
@@ -17546,9 +17584,12 @@ def write_poster_ready_figures(
     correlation_rows = results.get("correlations", [])
     if not isinstance(correlation_rows, Sequence) or not correlation_rows:
         correlation_rows = _load_preset_csv_rows(preset_name, "correlations.csv")
-    if isinstance(correlation_rows, Sequence) and correlation_rows:
+    if isinstance(correlation_rows, Sequence) and correlation_rows and (
+        not is_multi_dendrites or (combined_writer and combined_output_dir is not None)
+    ):
+        correlation_output_root = combined_output_dir if is_multi_dendrites and combined_output_dir is not None else poster_output_dir
         correlation_path = write_correlation_poster_figure(
-            output_dir=poster_output_dir / "correlation",
+            output_dir=correlation_output_root / "correlation",
             entity_label="dendrite",
             correlation_rows=correlation_rows,
             comparison_rows=results.get("state_comparisons", []),
@@ -17576,6 +17617,27 @@ def write_poster_ready_figures(
     })
     (poster_output_dir / "poster_ready_manifest.json").write_text(json.dumps(poster_manifest, indent=2, sort_keys=True))
     written.append(report_relative_path(poster_output_dir / "poster_ready_manifest.json", output_dir))
+
+    if is_multi_dendrites and combined_writer and combined_output_dir is not None:
+        combined_files = sorted(
+            str(path.relative_to(combined_output_dir))
+            for path in combined_output_dir.rglob("*")
+            if path.is_file() and path.suffix.lower() in {".svg", ".png", ".pdf"}
+        )
+        combined_manifest = build_figure_completeness_report(
+            combined_output_dir,
+            combined_files,
+            expected_families=("visual_response", "correlation"),
+        )
+        combined_manifest.update({
+            "pipeline": str(poster_run_params.get("pipeline_name") or poster_run_params.get("analysis_name") or results.get("pipeline") or results.get("analysis_name") or ""),
+            "scope": "combined",
+            "source_preset": preset_name,
+        })
+        combined_manifest_path = combined_output_dir / "poster_ready_manifest.json"
+        combined_manifest_path.write_text(json.dumps(combined_manifest, indent=2, sort_keys=True))
+        written.append(report_relative_path(combined_manifest_path, output_dir))
+
     return written
 
 def load_or_build_cache(
@@ -18557,6 +18619,10 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_config["general_output_root"] = str(base_output_dir / "analysis" / "general")
         preset_config["general_figure_root"] = str(base_output_dir / "figures" / "general")
         preset_config["poster_figure_root"] = str(base_output_dir / "figures")
+        # Only the first preset owns preset-independent combined poster figures.
+        # Subsequent preset runs retain their own state-specific figures but do
+        # not duplicate the shared visual-response/correlation outputs.
+        preset_config["poster_combined_writer"] = preset_index == 0
         preset_config["union_state_labels_by_mode"] = union_states_by_mode
         preset_config["union_rows_cache_builder"] = generate_once
         preset_config["generate_shared_general_outputs"] = generate_once
@@ -18600,31 +18666,34 @@ def run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
                 pass
         preset_configs[preset_name] = preset_config
 
-    if plan.reference_preset_name in preset_configs and (
+    if preset_configs and (
         bool(config.get("_comparison_preset_default_selection"))
         or bool(config.get("poster_ready_only"))
     ):
-        final_config = copy.deepcopy(preset_configs[plan.reference_preset_name])
-        final_config["plots_only"] = True
-        final_config["poster_ready_only"] = bool(config.get("poster_ready_only"))
-        final_config["generate_poster_ready_figures"] = True
-        final_config["plots_only_include_supporting_figures"] = False
-        final_config["generate_shared_general_figures"] = False
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
-            temp_config_path = Path(handle.name)
-            json.dump(final_config, handle, indent=2, sort_keys=True, default=str)
-            handle.write("\n")
-        try:
-            print(
-                f"[comparison preset] poster readback -> {plan.reference_preset_name}",
-                file=sys.stderr,
-            )
-            subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True, env=child_env)
-        finally:
+        # Poster figures are preset-specific. Read back every selected preset
+        # so each output tree reflects its own states and cached rows.
+        for poster_preset_name, preset_config in preset_configs.items():
+            final_config = copy.deepcopy(preset_config)
+            final_config["plots_only"] = True
+            final_config["poster_ready_only"] = bool(config.get("poster_ready_only"))
+            final_config["generate_poster_ready_figures"] = True
+            final_config["plots_only_include_supporting_figures"] = False
+            final_config["generate_shared_general_figures"] = False
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+                temp_config_path = Path(handle.name)
+                json.dump(final_config, handle, indent=2, sort_keys=True, default=str)
+                handle.write("\n")
             try:
-                temp_config_path.unlink()
-            except FileNotFoundError:
-                pass
+                print(
+                    f"[comparison preset] poster readback -> {poster_preset_name}",
+                    file=sys.stderr,
+                )
+                subprocess.run([sys.executable, str(child_script), "--config", str(temp_config_path)], check=True, env=child_env)
+            finally:
+                try:
+                    temp_config_path.unlink()
+                except FileNotFoundError:
+                    pass
     return True
 
 

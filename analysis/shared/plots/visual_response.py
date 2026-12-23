@@ -16,6 +16,7 @@ from scipy import stats
 from analysis.compartment_common import pick_state_bundle
 from analysis.shared.shared_calcium_response import load_visual_response_cut_data, visual_response_trial_group
 from analysis.shared.plots.figure_io import save_figure
+from analysis.shared.state_utils import cohort_display_color
 
 
 def visual_response_figure_output_dir(root: Path | str, kind: str, cohort_label: str) -> Path:
@@ -149,6 +150,7 @@ def plot_visual_response_entity_figure(
     entity_id = _visual_response_entity_id(response_row)
     entity_slug = _safe_filename_component(entity_id)
     animal_slug = _safe_filename_component(response_row.get("animal_id") or "animal")
+    response_cohort = "responsive" if bool(response_row.get("responsive")) else "nonresponsive"
 
     fig, axes = plt.subplots(1, 3, figsize=(11.8, 4.1), gridspec_kw={"width_ratios": [1.05, 1.05, 0.95]})
     blank_ax, movie_ax, box_ax = axes
@@ -166,9 +168,9 @@ def plot_visual_response_entity_figure(
 
     for trace in visual_traces:
         plot_time, plot_trace = _plot_trace_points(cut_time, trace, max_trace_points)
-        movie_ax.plot(plot_time, plot_trace, color="#F58518", linewidth=0.7, alpha=0.10, zorder=1)
+        movie_ax.plot(plot_time, plot_trace, color=cohort_display_color(response_cohort), linewidth=0.7, alpha=0.10, zorder=1)
     plot_time, plot_trace = _plot_trace_points(cut_time, visual_mean_trace, max_trace_points)
-    movie_ax.plot(plot_time, plot_trace, color="#D97706", linewidth=2.6, zorder=3)
+    movie_ax.plot(plot_time, plot_trace, color=cohort_display_color(response_cohort), linewidth=2.6, zorder=3)
     movie_ax.set_title("Movies traces", fontsize=14)
     movie_ax.set_xlabel("Time (s)")
     movie_ax.set_ylabel("dF/F")
@@ -177,7 +179,7 @@ def plot_visual_response_entity_figure(
 
     data = [blank_values, visual_values]
     bp = box_ax.boxplot(data, positions=[1.0, 2.0], widths=0.58, patch_artist=True, showfliers=False)
-    for patch, color in zip(bp.get("boxes", []), ["#D9D9D9", "#F8C38B"]):
+    for patch, color in zip(bp.get("boxes", []), ["#f3f4f6", cohort_display_color(response_cohort)]):
         patch.set_facecolor(color)
         patch.set_edgecolor("#444444")
         patch.set_alpha(0.95)
@@ -189,7 +191,7 @@ def plot_visual_response_entity_figure(
         median.set_color("#222222")
         median.set_linewidth(1.5)
     rng = np.random.default_rng(7)
-    for xpos, values, color in [(1.0, blank_values, "#6B6B6B"), (2.0, visual_values, "#C96E00")]:
+    for xpos, values, color in [(1.0, blank_values, "#6b7280"), (2.0, visual_values, cohort_display_color(response_cohort))]:
         jitter = rng.uniform(-0.08, 0.08, size=values.size)
         box_ax.scatter(np.full(values.size, xpos) + jitter, values, s=12, alpha=0.42, color=color, edgecolor="none")
     box_ax.set_xticks([1.0, 2.0])
@@ -305,10 +307,10 @@ def plot_visual_response_boxplot_figure(
     if values:
         data = [np.asarray([item[0] for item in values]), np.asarray([item[1] for item in values])]
         bp = ax.boxplot(data, positions=[1, 2], widths=0.58, patch_artist=True, showfliers=False)
-        for patch, color in zip(bp.get("boxes", []), ("#D9D9D9", "#4C78A8")):
+        for patch, color in zip(bp.get("boxes", []), ("#f3f4f6", cohort_display_color(cohort_label))):
             patch.set_facecolor(color); patch.set_edgecolor("#444444")
         for blank, visual, responsive in values:
-            ax.plot([1, 2], [blank, visual], color="#2F855A" if responsive else "#888888", alpha=0.2, linewidth=0.9)
+            ax.plot([1, 2], [blank, visual], color=cohort_display_color("responsive" if responsive else "nonresponsive"), alpha=0.2, linewidth=0.9)
         ax.set_xticks([1, 2]); ax.set_xticklabels(["Blank", "Movies"])
         ax.set_ylabel("Mean activity during cut stimulus")
     else:

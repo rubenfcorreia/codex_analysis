@@ -11,7 +11,7 @@ import numpy as np
 from scipy import stats
 
 from analysis.shared.analysis_families.mixed_model import run_mixed_model_family
-from analysis.shared.state_utils import canonical_state_label
+from analysis.shared.state_utils import canonical_state_label, cohort_display_color, cohort_display_label, state_display_color, state_display_label
 from analysis.shared.statistics import apply_bh_fdr_rows
 
 METRIC_SPECS = {
@@ -224,8 +224,6 @@ def plot_summary(
                 cohort for cohort in ("responsive", "nonresponsive")
                 if any(str(row.get("visual_response_cohort") or "all") == cohort for row in anatomy_rows)
             ] or ["all"]
-            colors = {"responsive": "#1f77b4", "nonresponsive": "#d95f02", "all": "#444444"}
-            labels = {"responsive": "Responsive", "nonresponsive": "Nonresponsive", "all": "All"}
             poster_folder = Path(poster_output_dir) / "day_normalized" / metric_name / anatomy
             poster_folder.mkdir(parents=True, exist_ok=True)
 
@@ -235,8 +233,6 @@ def plot_summary(
             import matplotlib.pyplot as plt
             from collections import defaultdict
 
-            colors = {"responsive": "#1f77b4", "nonresponsive": "#d95f02", "all": "#444444"}
-            labels = {"responsive": "Responsive", "nonresponsive": "Nonresponsive", "all": "All"}
             fig = plt.figure(figsize=(190 / 25.4, 165 / 25.4), constrained_layout=True)
             grid = fig.add_gridspec(2, 1, height_ratios=(1.05, 1.0), hspace=0.34)
             box_ax = fig.add_subplot(grid[0])
@@ -244,6 +240,7 @@ def plot_summary(
             positions = []
             box_data = []
             box_colors = []
+            box_edges = []
             for state_index, state in enumerate(states):
                 for offset, cohort in enumerate(cohorts):
                     values = np.asarray([
@@ -258,15 +255,18 @@ def plot_summary(
                             position += -0.18 if offset == 0 else 0.18
                         positions.append(position)
                         box_data.append(values)
-                        box_colors.append(colors[cohort])
+                        box_colors.append(state_display_color(state))
+                        box_edges.append(cohort_display_color(cohort))
             if box_data:
                 box = box_ax.boxplot(box_data, positions=positions, widths=0.28, patch_artist=True, showfliers=False)
-                for patch, color in zip(box["boxes"], box_colors):
+                for patch, color, edge_color in zip(box["boxes"], box_colors, box_edges):
                     patch.set_facecolor(color)
+                    patch.set_edgecolor(edge_color)
+                    patch.set_linewidth(1.8)
                     patch.set_alpha(0.75)
                 rng = np.random.default_rng(7)
-                for values, position, color in zip(box_data, positions, box_colors):
-                    box_ax.scatter(np.full(values.size, position) + rng.uniform(-0.06, 0.06, values.size), values, s=12, alpha=0.35, color=color, edgecolor="none")
+                for values, position, color, edge_color in zip(box_data, positions, box_colors, box_edges):
+                    box_ax.scatter(np.full(values.size, position) + rng.uniform(-0.06, 0.06, values.size), values, s=12, alpha=0.35, color=color, edgecolor=edge_color, linewidth=0.45)
             trajectories = defaultdict(dict)
             for row in anatomy_rows:
                 cohort = str(row.get("visual_response_cohort") or "all")
@@ -282,15 +282,23 @@ def plot_summary(
                 if len(valid_states) < 2:
                     continue
                 values = [float(np.mean(state_map[state])) for state in valid_states]
-                line_ax.plot([states.index(state) + 1 for state in valid_states], values, color=colors.get(cohort, "#777777"), alpha=0.22, linewidth=0.8, marker="o", markersize=2.2)
+                x_values = [states.index(state) + 1 for state in valid_states]
+                line_ax.plot(x_values, values, color="#777777", alpha=0.22, linewidth=0.8)
+                line_ax.scatter(x_values, values, s=12, alpha=0.7, c=[state_display_color(state) for state in valid_states], edgecolors=cohort_display_color(cohort), linewidths=0.65)
             box_ax.axhline(0, color="black", linewidth=0.8)
             line_ax.axhline(0, color="black", linewidth=0.8)
             box_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
             line_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
             line_ax.set_xlabel("State")
-            line_ax.set_xticks(np.arange(1, len(states) + 1), states, rotation=35, ha="right")
+            line_ax.set_xticks(np.arange(1, len(states) + 1), [state_display_label(state) for state in states], rotation=35, ha="right")
+            for tick, state in zip(line_ax.get_xticklabels(), states):
+                tick.set_color(state_display_color(state))
             box_ax.set_title(f"Day-normalized {metric_name}: distributions and matched-unit trajectories ({anatomy})")
-            handles = [plt.Line2D([0], [0], color=colors[cohort], marker="s", linestyle="", label=labels[cohort]) for cohort in cohorts]
+            handles = [plt.Line2D([0], [0], color=state_display_color(state), marker="s", linestyle="", label=state_display_label(state)) for state in states]
+            handles += [
+                plt.Line2D([0], [0], color=cohort_display_color(cohort), marker="s", markerfacecolor="white", linestyle="", label=cohort_display_label(cohort))
+                for cohort in cohorts
+            ]
             if handles:
                 box_ax.legend(handles=handles, frameon=False, loc="best")
             for axis in (box_ax, line_ax):

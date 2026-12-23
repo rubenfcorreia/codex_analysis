@@ -240,9 +240,9 @@ def plot_coincidence_event_example_figure(
 
     focus_color = "#7a5195"
     reference_color = "#4477aa"
-    coincident_color = "#2ca02c"
+    coincident_color = "#6b7280"
     focus_event_color = "#f58518"
-    reference_event_color = "#1f77b4"
+    reference_event_color = "#6b7280"
 
     compact_rc = {
         "font.size": 9,

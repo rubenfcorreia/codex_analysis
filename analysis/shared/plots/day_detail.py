@@ -45,6 +45,7 @@ from analysis.shared.plots.poster_plotting import (
 )
 
 from analysis.shared.plots.figure_io import save_figure
+from analysis.shared.state_utils import state_display_color
 
 
 def _save_and_close_figure(fig: Any, path: Path, **kwargs: Any) -> None:
@@ -94,14 +95,15 @@ BROAD_STATE_ORDER = [
     "rem",
 ]
 BROAD_STATE_COLORS = {
+    # Trial/movie types are neutral; sleep states use the shared canonical palette.
     "blank": "#d0d0d0",
-    "movie": "#4c78a8",
-    "zebra": "#f58518",
-    "grating": "#54a24b",
-    "quiet_awake": "#72b7b2",
-    "active_awake": "#e45756",
-    "nrem": "#b279a2",
-    "rem": "#ffbf00",
+    "movie": "#b8bec7",
+    "zebra": "#d0d0d0",
+    "grating": "#b8bec7",
+    "quiet_awake": state_display_color("quiet_awake"),
+    "active_awake": state_display_color("active_awake"),
+    "nrem": state_display_color("nrem"),
+    "rem": state_display_color("rem"),
 }
 BROAD_STATE_TO_CODE = {label: idx for idx, label in enumerate(BROAD_STATE_ORDER)}
 CODE_TO_BROAD_STATE = {idx: label for label, idx in BROAD_STATE_TO_CODE.items()}

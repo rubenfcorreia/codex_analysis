@@ -56,22 +56,60 @@ def state_display_label(label: Any) -> str:
     return pupil_labels.get(canonical, str(label).replace("_", " ").strip().title())
 
 
+STATE_COLORS = {
+    "all": "#4c78a8",
+    "active_awake": "#4c78a8",
+    "quiet_awake": "#f58518",
+    "run": "#f58518",
+    "running": "#f58518",
+    "still": "#54a24b",
+    "quiet": "#f58518",
+    "nrem": "#54a24b",
+    "rem": "#e45756",
+    "wake": "#ff9da6",
+    "active": "#4c78a8",
+    "inactive": "#bab0ab",
+}
+COHORT_COLORS = {"responsive": "#0072B2", "nonresponsive": "#D55E00", "all": "#6b7280", "mixed": "#6b7280", "unknown": "#6b7280"}
+COMPARTMENT_HATCHES = {"basal": "", "apical": "///"}
+
+
 def state_display_color(label: Any) -> str:
-    palette = {
-        "all": "#4c78a8",
-        "active_awake": "#4c78a8",
-        "quiet_awake": "#f58518",
-        "run": "#f58518",
-        "running": "#f58518",
-        "still": "#54a24b",
-        "quiet": "#f58518",
-        "nrem": "#54a24b",
-        "rem": "#e45756",
-        "wake": "#ff9da6",
-        "active": "#9d755d",
-        "inactive": "#bab0ab",
-    }
-    return palette.get(state_family_label(label), "#4c78a8")
+    return STATE_COLORS.get(state_family_label(label), STATE_COLORS["all"])
+
+
+def cohort_display_color(label: Any) -> str:
+    key = canonical_state_label(label)
+    return COHORT_COLORS.get(key, COHORT_COLORS["unknown"])
+
+
+def cohort_display_label(label: Any) -> str:
+    key = canonical_state_label(label)
+    return {"responsive": "Responsive", "nonresponsive": "Nonresponsive", "all": "All", "mixed": "Mixed"}.get(key, str(label).replace("_", " ").strip().title())
+
+
+def _mix_hex_color(color: str, target: str, amount: float) -> str:
+    def channels(value: str) -> tuple[int, int, int]:
+        value = value.lstrip("#")
+        return tuple(int(value[index:index + 2], 16) for index in (0, 2, 4))
+    base = channels(color)
+    other = channels(target)
+    factor = max(0.0, min(1.0, float(amount)))
+    mixed = tuple(round((1.0 - factor) * first + factor * second) for first, second in zip(base, other))
+    return "#" + "".join(f"{value:02x}" for value in mixed)
+
+
+def compartment_display_color(base_color: str, compartment: Any) -> str:
+    key = canonical_state_label(compartment)
+    if key == "basal":
+        return _mix_hex_color(base_color, "#000000", 0.18)
+    if key == "apical":
+        return _mix_hex_color(base_color, "#ffffff", 0.55)
+    return str(base_color)
+
+
+def compartment_hatch(compartment: Any) -> str:
+    return COMPARTMENT_HATCHES.get(canonical_state_label(compartment), "")
 
 
 def combined_movie_state_label(sleep_label: Any, trial_type: Any) -> str:
@@ -121,7 +159,13 @@ def resolve_analysis_state_selections(config: Mapping[str, Any], mode: str) -> L
 
 __all__ = [
     "combined_movie_state_label",
+    "cohort_display_color",
+    "cohort_display_label",
+    "compartment_display_color",
+    "compartment_hatch",
     "canonical_state_label",
+    "COHORT_COLORS",
+    "COMPARTMENT_HATCHES",
     "derive_animal_id",
     "derive_date",
     "ensure_dir",

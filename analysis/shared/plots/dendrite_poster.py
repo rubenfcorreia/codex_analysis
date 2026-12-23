@@ -27,6 +27,7 @@ try:
     import matplotlib.pyplot as plt
     from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
 except Exception:  # pragma: no cover - matplotlib is required for the real run
     plt = None
 
@@ -44,6 +45,7 @@ from analysis.shared.plots.poster_plotting import (
 )
 
 from analysis.shared.plots.figure_io import save_figure
+from analysis.shared.state_utils import compartment_display_color, compartment_hatch, state_display_color
 
 try:
     from analysis.shared.plots import poster_support as poster_common
@@ -335,9 +337,9 @@ def _svg_text_kind_label(text: str) -> Optional[str]:
 def _recolor_svg_text_by_kind(svg_root: Any) -> None:
     term_colors = {
         "intercept": "#7f7f7f",
-        "state": "#1f77b4",
-        "compartment": "#2ca02c",
-        "interaction": "#ff7f0e",
+        "state": "#54a24b",
+        "compartment": "#6b7280",
+        "interaction": "#6b7280",
     }
     for elem in svg_root.iter():
         if not str(elem.tag).endswith("text") or not elem.text:
@@ -462,10 +464,10 @@ def draw_state_summary_compartment_comparison_panel(
     all_data: List[np.ndarray] = []
     compartment_counts: Dict[str, Dict[str, int]] = {state: {"basal": 0, "apical": 0} for state in state_order}
     compartment_specs = [
-        ("basal", basal_summary, "#4C72B0", -0.18),
-        ("apical", apical_summary, "#DD8452", 0.18),
+        ("basal", basal_summary, -0.18),
+        ("apical", apical_summary, 0.18),
     ]
-    for compartment, summary, color, offset in compartment_specs:
+    for compartment, summary, offset in compartment_specs:
         positions: List[float] = []
         data: List[np.ndarray] = []
         for idx, state in enumerate(state_order, start=1):
@@ -477,11 +479,13 @@ def draw_state_summary_compartment_comparison_panel(
         if not data:
             continue
         bp = ax.boxplot(data, positions=positions, widths=0.28, patch_artist=True, showfliers=False, vert=not horizontal)
-        _set_boxplot_colors(bp, [color] * len(data))
+        _set_boxplot_colors(bp, [compartment_display_color(state_display_color(state), compartment) for state in state_order if flatten_state_summary_values(summary.get(state, {})).size])
+        for patch in bp.get("boxes", []):
+            patch.set_hatch(compartment_hatch(compartment))
         for pos, arr in zip(positions, data):
             jitter = rng.uniform(-0.08, 0.08, size=arr.size)
             if horizontal:
-                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=color, edgecolor="none")
+                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=compartment_display_color(state_display_color(state), compartment), edgecolor="#444444", linewidth=0.35)
             else:
                 ax.scatter(np.full(arr.size, pos) + jitter, arr, s=14, alpha=0.48, color=color, edgecolor="none")
         all_data.extend(data)
@@ -492,7 +496,7 @@ def draw_state_summary_compartment_comparison_panel(
             x0, x1 = ax.get_xlim()
             x_range = x1 - x0
             count_x = x1 + max(0.02 * x_range, 0.05)
-            for compartment, summary, color, offset in compartment_specs:
+            for compartment, summary, offset in compartment_specs:
                 for idx, state in enumerate(state_order, start=1):
                     arr = flatten_state_summary_values(summary.get(state, {}))
                     if not arr.size:
@@ -501,7 +505,7 @@ def draw_state_summary_compartment_comparison_panel(
                         count_x,
                         float(idx) + offset,
                         f"n={arr.size}",
-                        color=color,
+                        color=state_display_color(state),
                         fontsize=max(12, POSTER_NOTE_SIZE),
                         ha="left",
                         va="center",
@@ -556,8 +560,8 @@ def draw_state_summary_compartment_comparison_panel(
         _draw_boxplot_significance_annotations(ax, comparison_subset)
     if show_legend:
         legend_handles = [
-            Line2D([0], [0], color="#4C72B0", marker="s", linestyle="", markersize=8, label="Basal"),
-            Line2D([0], [0], color="#DD8452", marker="s", linestyle="", markersize=8, label="Apical"),
+            Line2D([0], [0], color="#6b7280", marker="s", linestyle="", markersize=8, label="Basal"),
+            Line2D([0], [0], color="#b8bec7", marker="s", linestyle="", markersize=8, label="Apical"),
         ]
         ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=POSTER_LEGEND_SIZE)
 
@@ -631,10 +635,10 @@ def draw_mixed_model_forest_panel(
     significance_map: Dict[str, bool] = {}
     term_colors = {
         "intercept": "#7f7f7f",
-        "state": "#1f77b4",
-        "compartment": "#2ca02c",
-        "interaction": "#ff7f0e",
-        "covariate": "#9467bd",
+        "state": "#54a24b",
+        "compartment": "#6b7280",
+        "interaction": "#6b7280",
+        "covariate": "#6b7280",
     }
     legend_handles = [
         Line2D([0], [0], marker="o", linestyle="none", markerfacecolor=color, markeredgecolor="white", markersize=8, label=label)
@@ -901,7 +905,6 @@ def _draw_spine_coactivity_basal_apical_distribution_panel(
     compartment_state_rows = payload["compartment_state_rows"]
     state_labels = list(payload["state_labels"])
     state_positions = np.arange(1, len(state_labels) + 1, dtype=float)
-    compartment_colors = {"basal": "#1f77b4", "apical": "#d95f02"}
     compartment_offsets = {"basal": -0.16, "apical": 0.16}
     compartment_order = [comp for comp in ["basal", "apical"] if any(compartment_state_rows.get(comp, {}).get(state) for state in state_labels)]
     for state_index, state in enumerate(state_labels):
@@ -927,15 +930,20 @@ def _draw_spine_coactivity_basal_apical_distribution_panel(
                 showfliers=False,
                 vert=False,
             )
-            _set_boxplot_colors(bp, [compartment_colors.get(compartment, "#444444")])
+            base_color = state_display_color(state)
+            fill_color = compartment_display_color(base_color, compartment)
+            _set_boxplot_colors(bp, [fill_color])
+            for patch in bp.get("boxes", []):
+                patch.set_hatch(compartment_hatch(compartment))
             jitter = np.random.default_rng(91 if compartment == "basal" else 92).uniform(-0.08, 0.08, size=values.size)
             ax.scatter(
                 values,
                 np.full(values.size, pos) + jitter,
                 s=7,
                 alpha=0.45,
-                color=compartment_colors.get(compartment, "#444444"),
-                edgecolor="none",
+                color=fill_color,
+                edgecolor="#444444",
+                linewidth=0.35,
                 zorder=3,
             )
     ax.axvline(0.0, color="#333333", linewidth=1)
@@ -966,7 +974,7 @@ def _draw_spine_coactivity_basal_apical_distribution_panel(
                 ax.set_xlim(limits)
     if show_legend and compartment_order:
         legend_handles = [
-            Line2D([0], [0], color=compartment_colors.get(compartment, "#444444"), marker="s", linestyle="", markersize=8, label=compartment.capitalize())
+            Line2D([0], [0], color="#555555", marker="s", linestyle="", markersize=8, label=compartment.capitalize())
             for compartment in compartment_order
         ]
         ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=max(12, POSTER_LEGEND_SIZE - 3))
@@ -985,7 +993,7 @@ def _draw_spine_coactivity_distribution_panel(
     show_xlabel: bool = True,
     show_y_ticklabels: bool = True,
     x_limits: Optional[Tuple[float, float]] = None,
-    highlight_color: str = "#1f77b4",
+    highlight_color: str = "#6b7280",
     show_legend: bool = True,
 ) -> None:
     state_labels = list(payload["state_labels"])
@@ -1473,7 +1481,7 @@ def build_spine_coactivity_poster_figure(
         state_filter=SPINE_COACTIVITY_ANCHOR_STATE,
         show_y_ticklabels=False,
         x_limits=mid_limits,
-        highlight_color="#1f77b4",
+        highlight_color="#6b7280",
         show_legend=True,
     )
     _draw_spine_coactivity_distribution_panel(
@@ -1483,7 +1491,7 @@ def build_spine_coactivity_poster_figure(
         state_filter=SPINE_COACTIVITY_ANCHOR_STATE,
         show_y_ticklabels=False,
         x_limits=mid_limits,
-        highlight_color="#d95f02",
+        highlight_color="#b8bec7",
         show_legend=False,
     )
     mid_top.set_ylabel("")
@@ -1511,7 +1519,7 @@ def build_spine_coactivity_poster_figure(
         right_top,
         right_payloads[0][1],
         title="Basal coactive spine pairs across selected states",
-        color="#1f77b4",
+        color="#6b7280",
         show_x_ticklabels=False,
         y_limits=right_y_limits,
         selection_note=selection_note,
@@ -1520,7 +1528,7 @@ def build_spine_coactivity_poster_figure(
         right_bottom,
         right_payloads[1][1],
         title="Apical coactive spine pairs across selected states",
-        color="#d95f02",
+        color="#b8bec7",
         y_limits=right_y_limits,
         selection_note=selection_note,
     )
@@ -1805,10 +1813,10 @@ def build_figure(
         Line2D([0], [0], marker="o", linestyle="none", markerfacecolor=color, markeredgecolor="white", markersize=8, label=label)
         for label, color in [
             ("intercept", "#7f7f7f"),
-            ("state", "#1f77b4"),
-            ("compartment", "#2ca02c"),
-            ("interaction", "#ff7f0e"),
-            ("covariate", "#9467bd"),
+            ("state", "#54a24b"),
+            ("compartment", "#6b7280"),
+            ("interaction", "#6b7280"),
+            ("covariate", "#6b7280"),
         ]
     ]
     legend_handles.append(

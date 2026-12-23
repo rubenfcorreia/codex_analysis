@@ -18,3 +18,6 @@ def test_day_normalized_poster_writes_combined_boxplot_lines(tmp_path: Path):
     assert "day_normalized_activity_boxplot_lines.svg" in names
     assert "day_normalized_activity_boxplot_lines.png" in names
     assert not any(name.endswith("_line.svg") for name in names)
+    svg = (tmp_path / "poster" / "day_normalized" / "activity" / "apical" / "day_normalized_activity_boxplot_lines.svg").read_text()
+    assert "#f58518" in svg
+    assert "#54a24b" in svg

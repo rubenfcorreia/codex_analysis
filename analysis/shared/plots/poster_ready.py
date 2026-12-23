@@ -10,12 +10,14 @@ matplotlib.use("Agg", force=True)
 
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 import numpy as np
 from scipy import stats
 
 from analysis.shared.plots.figure_io import save_figure
 from analysis.shared.shared_calcium_response import build_state_masks_movie, choose_locomotion_threshold, extract_cut_neural_bundle, find_first_key, load_visual_response_cut_data, read_pickle, visual_response_trial_group
 from analysis.compartment_common import pick_state_bundle
+from analysis.shared.state_utils import cohort_display_color, cohort_display_label, compartment_display_color, compartment_hatch, state_display_color
 from analysis.shared.plots.poster_plotting import (
     POSTER_FONT_SIZE,
     POSTER_LABEL_SIZE,
@@ -41,23 +43,23 @@ FIGURE_TICK_FS = POSTER_FONT_SIZE
 FIGURE_NOTE_FS = POSTER_NOTE_SIZE
 FIGURE_LEGEND_FS = POSTER_LEGEND_SIZE
 
-RESPONSIVE_COLOR = "#4C72B0"
-NONRESPONSIVE_COLOR = "#DD8452"
-MIXED_MODEL_COLOR = "#1F77B4"
+RESPONSIVE_COLOR = cohort_display_color("responsive")
+NONRESPONSIVE_COLOR = cohort_display_color("nonresponsive")
+MIXED_MODEL_COLOR = "#6b7280"
 BOX_COLORS = {
-    "responsive": "#4C72B0",
-    "nonresponsive": "#DD8452",
-    "quiet_awake_blank": "#ff7f0e",
-    "nrem_blank": "#2ca02c",
-    "rem_blank": "#d62728",
-    "quiet_awake": "#ff7f0e",
-    "nrem": "#2ca02c",
-    "rem": "#d62728",
-    "quiet_awake_movies": "#ff7f0e",
-    "nrem_movies": "#2ca02c",
-    "rem_movies": "#d62728",
-    "basal": "#4C72B0",
-    "apical": "#DD8452",
+    "responsive": RESPONSIVE_COLOR,
+    "nonresponsive": NONRESPONSIVE_COLOR,
+    "quiet_awake_blank": "#f58518",
+    "nrem_blank": "#54a24b",
+    "rem_blank": "#e45756",
+    "quiet_awake": "#f58518",
+    "nrem": "#54a24b",
+    "rem": "#e45756",
+    "quiet_awake_movies": "#f58518",
+    "nrem_movies": "#54a24b",
+    "rem_movies": "#e45756",
+    "basal": "#6b7280",
+    "apical": "#b8bec7",
 }
 
 FIGURE_2_STATE_ORDER = ["quiet_awake_blank", "nrem_blank", "rem_blank"]
@@ -596,16 +598,18 @@ def _style_axes(ax: plt.Axes) -> None:
         ax.spines[spine].set_visible(False)
 
 
-def _set_boxplot_colors(bp: Mapping[str, Any], colors: Sequence[str]) -> None:
+def _set_boxplot_colors(bp: Mapping[str, Any], colors: Sequence[str], hatches: Sequence[str] | None = None) -> None:
     for element_name in ("boxes", "whiskers", "caps", "medians"):
         for artist in bp.get(element_name, []):
             if element_name == "boxes":
                 continue
             artist.set_color("#555555")
-    for patch, color in zip(bp.get("boxes", []), colors):
+    for index, (patch, color) in enumerate(zip(bp.get("boxes", []), colors)):
         patch.set_facecolor(color)
         patch.set_edgecolor("#444444")
         patch.set_alpha(0.9)
+        if hatches is not None:
+            patch.set_hatch(hatches[index] if index < len(hatches) else "")
 
 
 def _boxplot(
@@ -834,10 +838,10 @@ def _forest_panel(ax: plt.Axes, rows: Sequence[Mapping[str, Any]], *, title: str
         kind = _poster_mixed_model_term_kind(label) if label.startswith(("state[", "compartment[")) or label == "Intercept" else "interaction" if " X " in label else "covariate"
         default_color = {
             "intercept": "#7f7f7f",
-            "state": "#1f77b4",
-            "compartment": "#2ca02c",
-            "interaction": "#ff7f0e",
-            "covariate": "#9467bd",
+            "state": "#54a24b",
+            "compartment": "#6b7280",
+            "interaction": "#6b7280",
+            "covariate": "#6b7280",
         }.get(kind, "#7f7f7f")
         color = color_fn(row, label, kind) if callable(color_fn) else default_color
         if np.isfinite(ci):
@@ -871,7 +875,7 @@ def _forest_panel(ax: plt.Axes, rows: Sequence[Mapping[str, Any]], *, title: str
         ax.set_xlim(lo - pad, hi + pad)
     if show_legend:
         legend_handles = [
-            Line2D([0], [0], marker="o", linestyle="none", markerfacecolor="#1F77B4", markeredgecolor="white", markersize=7, label="estimate"),
+            Line2D([0], [0], marker="o", linestyle="none", markerfacecolor=MIXED_MODEL_COLOR, markeredgecolor="white", markersize=7, label="estimate"),
             Line2D([0], [0], marker="*", linestyle="none", markerfacecolor="#111111", markeredgecolor="#111111", markersize=9, label="p < 0.05"),
         ]
         ax.legend(handles=legend_handles, frameon=False, fontsize=FIGURE_NOTE_FS, loc="upper right")
@@ -1212,13 +1216,13 @@ def _single_exemplar_panel(
             ax.text((event_onset + event_duration) / 2.0, 0.98, "event", transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
     if panel_label:
         ax_blank.text(-0.25, 0.5, panel_label, transform=ax_blank.transAxes, rotation=90, ha="right", va="center", fontsize=FIGURE_NOTE_FS, color="#222222", fontweight="bold", clip_on=False)
-    ax_blank.plot(cut_time, blank_mean_trace, color="#7F8790", linewidth=2.6, zorder=3)
+    ax_blank.plot(cut_time, blank_mean_trace, color=NONRESPONSIVE_COLOR, linewidth=2.6, zorder=3)
     ax_blank.set_title("Blank traces", fontsize=FIGURE_TITLE_FS, pad=4)
     ax_blank.set_xlabel("Time (s)", fontsize=FIGURE_LABEL_FS)
     ax_blank.set_ylabel("dF/F", fontsize=FIGURE_LABEL_FS)
     ax_blank.grid(axis="y", alpha=0.2)
     ax_blank.text(0.02, 0.98, f"movie nonresponsive: {len(blank_values)} trials", transform=ax_blank.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
-    ax_movie.plot(cut_time, visual_mean_trace, color="#D97706", linewidth=2.6, zorder=3)
+    ax_movie.plot(cut_time, visual_mean_trace, color=RESPONSIVE_COLOR, linewidth=2.6, zorder=3)
     ax_movie.set_title("Movies traces", fontsize=FIGURE_TITLE_FS, pad=4)
     ax_movie.set_xlabel("Time (s)", fontsize=FIGURE_LABEL_FS)
     ax_movie.set_ylabel("dF/F", fontsize=FIGURE_LABEL_FS)
@@ -1229,7 +1233,7 @@ def _single_exemplar_panel(
         ax_movie.tick_params(axis="y", labelleft=False)
     data = [blank_values, visual_values]
     bp = ax_box.boxplot(data, positions=[1.0, 2.0], widths=0.58, patch_artist=True, showfliers=False)
-    for patch, color in zip(bp.get("boxes", []), ["#7F8790", "#D97706"]):
+    for patch, color in zip(bp.get("boxes", []), [NONRESPONSIVE_COLOR, RESPONSIVE_COLOR]):
         patch.set_facecolor(color)
         patch.set_edgecolor("#444444")
         patch.set_alpha(0.95)
@@ -1241,7 +1245,7 @@ def _single_exemplar_panel(
         median.set_color("#222222")
         median.set_linewidth(1.5)
     rng = np.random.default_rng(7)
-    for xpos, values, color in [(1.0, blank_values, "#7F8790"), (2.0, visual_values, "#D97706")]:
+    for xpos, values, color in [(1.0, blank_values, NONRESPONSIVE_COLOR), (2.0, visual_values, RESPONSIVE_COLOR)]:
         jitter = rng.uniform(-0.08, 0.08, size=values.size)
         ax_box.scatter(np.full(values.size, xpos) + jitter, values, s=12, alpha=0.42, color=color, edgecolor="none")
     ax_box.set_xticks([1.0, 2.0])
@@ -1479,24 +1483,31 @@ def write_blank_movie_and_correlation_poster_figure(
         basal_state_map = {state: _finite_array(basal_values.get(state, [])) for state in state_order}
         apical_state_map = {state: _finite_array(apical_values.get(state, [])) for state in state_order}
         all_data: list[np.ndarray] = []
-        for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)):
+        for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#6b7280"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#b8bec7"), 0.18)):
             positions: list[float] = []
             data: list[np.ndarray] = []
+            plotted_states: list[str] = []
             for idx, state in enumerate(state_order, start=1):
                 arr = summary_map.get(state, np.asarray([], dtype=float))
                 if arr.size:
                     positions.append(float(idx) + offset)
                     data.append(arr)
+                    plotted_states.append(str(state))
             if not data:
                 continue
             bp = ax.boxplot(data, positions=positions, widths=0.28, patch_artist=True, showfliers=False, vert=False)
-            _set_boxplot_colors(bp, [color] * len(data))
-            for pos, arr in zip(positions, data):
+            box_colors = [compartment_display_color(state_display_color(state), compartment) for state in plotted_states]
+            _set_boxplot_colors(bp, box_colors, [compartment_hatch(compartment)] * len(plotted_states))
+            for pos, arr, state in zip(positions, data, plotted_states):
                 jitter = rng.uniform(-0.08, 0.08, size=arr.size)
-                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=color, edgecolor="none")
+                plot_color = compartment_display_color(state_display_color(state), compartment)
+                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=plot_color, edgecolor="#444444", linewidth=0.35)
             all_data.extend(data)
         ax.set_yticks(range(1, len(state_order) + 1))
         ax.set_yticklabels([_state_display_label(state) for state in state_order], fontsize=FIGURE_TICK_FS)
+        if use_state_colors:
+            for tick, state in zip(ax.get_yticklabels(), state_order):
+                tick.set_color(state_display_color(state))
         ax.set_xlabel("Mean response", fontsize=FIGURE_LABEL_FS)
         ax.set_ylabel("State", fontsize=FIGURE_LABEL_FS)
         ax.set_title(title_text, fontsize=FIGURE_TITLE_FS, pad=4)
@@ -1523,24 +1534,26 @@ def write_blank_movie_and_correlation_poster_figure(
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y_low, y_low, y_high, y_high], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y_high + 0.06, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
-            for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)):
+            for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#6b7280"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#b8bec7"), 0.18)):
                 sample_map = sample_sizes_basal if compartment == "basal" else sample_sizes_apical
                 for idx, state in enumerate(state_order, start=1):
                     arr = summary_map.get(state, np.asarray([], dtype=float))
                     if not arr.size:
                         continue
                     sample_n = int(sample_map.get(state, int(arr.size))) if sample_map is not None else int(arr.size)
-                    ax.text(count_x, float(idx) + offset, f"n={sample_n}", color=color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
+                    count_color = state_display_color(state) if use_state_colors else color
+                    ax.text(count_x, float(idx) + offset, f"n={sample_n}", color=count_color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
             for level, state in enumerate(sig_states):
                 y = float(state_order.index(state) + 1)
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y, y, y + 0.35, y + 0.35], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y + 0.35, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
         legend_handles = [
-            Line2D([0], [0], color=BOX_COLORS.get("basal", "#4C72B0"), marker="s", linestyle="", markersize=8, label="Basal"),
-            Line2D([0], [0], color=BOX_COLORS.get("apical", "#DD8452"), marker="s", linestyle="", markersize=8, label="Apical"),
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("basal"), label="Basal"),
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("apical"), label="Apical"),
         ]
-        ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
+        if not use_state_colors:
+            ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
         ax.text(0.02, 0.98, cohort_label, transform=ax.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
 
     if dendrite_grouped:
@@ -1801,17 +1814,11 @@ def _poster_label_color(label: Any) -> str:
     if key in {"basal", "apical"}:
         return BOX_COLORS.get(key, "#444444")
     if key.startswith("basal_"):
-        return BOX_COLORS.get("basal", "#4C72B0")
+        return BOX_COLORS.get("basal", "#6b7280")
     if key.startswith("apical_"):
-        return BOX_COLORS.get("apical", "#DD8452")
-    if key.startswith("quiet"):
-        return BOX_COLORS.get("quiet_awake", "#ff7f0e")
-    if key.startswith("nrem"):
-        return BOX_COLORS.get("nrem", "#2ca02c")
-    if key.startswith("rem"):
-        return BOX_COLORS.get("rem", "#d62728")
-    if key.startswith("active"):
-        return "#1f77b4"
+        return BOX_COLORS.get("apical", "#b8bec7")
+    if key.startswith(("quiet", "nrem", "rem", "active")):
+        return state_display_color(key)
     return BOX_COLORS.get(key, "#444444")
 
 
@@ -1903,6 +1910,7 @@ def write_state_mixed_model_poster_figure(
     nonresponsive_state_sample_sizes: Mapping[str, int] | None = None,
     response_label: str = 'Mean response',
     compartments: Sequence[str] | None = None,
+    show_forest_legend: bool = True,
 ) -> Optional[str]:
     if plt is None:
         return None
@@ -1941,30 +1949,37 @@ def write_state_mixed_model_poster_figure(
         apical_state_map = {state: _finite_array(apical_values.get(state, [])) for state in state_order}
         all_data: list[np.ndarray] = []
         compartment_specs = [
-            ("basal", basal_state_map, "#4C72B0", -0.18),
-            ("apical", apical_state_map, "#DD8452", 0.18),
+            ("basal", basal_state_map, BOX_COLORS.get("basal", "#6b7280"), -0.18),
+            ("apical", apical_state_map, BOX_COLORS.get("apical", "#b8bec7"), 0.18),
         ]
         compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
         for compartment, summary_map, color, offset in compartment_specs:
             positions: list[float] = []
             data: list[np.ndarray] = []
+            plotted_states: list[str] = []
             for idx, state in enumerate(state_order, start=1):
                 arr = summary_map.get(state, np.asarray([], dtype=float))
                 if arr.size:
                     positions.append(float(idx) + offset)
                     data.append(arr)
+                    plotted_states.append(str(state))
             if not data:
                 continue
             bp = ax.boxplot(data, positions=positions, widths=0.28, patch_artist=True, showfliers=False, vert=False)
-            _set_boxplot_colors(bp, [color] * len(data))
-            for pos, arr in zip(positions, data):
+            box_colors = [compartment_display_color(state_display_color(state), compartment) for state in plotted_states]
+            _set_boxplot_colors(bp, box_colors, [compartment_hatch(compartment)] * len(plotted_states))
+            for pos, arr, state in zip(positions, data, plotted_states):
                 jitter = rng.uniform(-0.08, 0.08, size=arr.size)
-                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=color, edgecolor="none")
+                plot_color = compartment_display_color(state_display_color(state), compartment)
+                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=plot_color, edgecolor="#444444", linewidth=0.35)
             all_data.extend(data)
 
         state_labels = [_state_display_label(state) for state in state_order]
         ax.set_yticks(range(1, len(state_order) + 1))
         ax.set_yticklabels(state_labels, fontsize=FIGURE_TICK_FS)
+        if use_state_colors:
+            for tick, state in zip(ax.get_yticklabels(), state_order):
+                tick.set_color(state_display_color(state))
         ax.set_xlabel(ylabel, fontsize=FIGURE_LABEL_FS)
         ax.set_ylabel("State", fontsize=FIGURE_LABEL_FS)
         ax.set_title(title, fontsize=FIGURE_TITLE_FS, pad=4)
@@ -1990,19 +2005,21 @@ def write_state_mixed_model_poster_figure(
                     arr = summary_map.get(state, np.asarray([], dtype=float))
                     if not arr.size:
                         continue
-                    ax.text(count_x, float(idx) + offset, f"n={int(arr.size)}", color=color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
+                    count_color = state_display_color(state) if use_state_colors else color
+                    ax.text(count_x, float(idx) + offset, f"n={int(arr.size)}", color=count_color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
             for level, state in enumerate(sig_states):
                 y = float(state_order.index(state) + 1)
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y, y, y + 0.35, y + 0.35], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y + 0.35, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
 
-        legend_handles = [
-            Line2D([0], [0], color="#4C72B0", marker="s", linestyle="", markersize=8, label="Basal"),
-            Line2D([0], [0], color="#DD8452", marker="s", linestyle="", markersize=8, label="Apical"),
+        legend_handles = [] if use_state_colors else [
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("basal"), label="Basal"),
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("apical"), label="Apical"),
         ]
         legend_handles = [handle for handle in legend_handles if handle.get_label().lower() in requested_compartments]
-        ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
+        if legend_handles:
+            ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
         ax.text(0.02, 0.98, cohort_label, transform=ax.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
 
     base_states = ["quiet_awake_blank", "quiet_awake_movies", "quiet_awake", "nrem", "rem"]
@@ -2013,25 +2030,39 @@ def write_state_mixed_model_poster_figure(
 
     dendrite_prefixed = any(str(state).startswith(("basal_", "apical_")) for state in state_order) or any(str(k).startswith(("basal_", "apical_")) for k in resp) or any(str(k).startswith(("basal_", "apical_")) for k in nonresp)
     requested_compartments = tuple(str(value).strip().lower() for value in (compartments or ("basal", "apical")) if str(value).strip().lower() in {"basal", "apical"}) or ("basal", "apical")
+    # Multi-dendrite inputs can arrive without the optional compartments
+    # argument. If every supplied dendrite state is apical-prefixed, infer the
+    # single-compartment mode so state colors cannot fall back to orange apical
+    # compartment coloring.
+    supplied_states = [str(state) for state in list(state_order) + list(resp) + list(nonresp)]
+    has_apical_states = any(state.startswith("apical_") for state in supplied_states)
+    has_basal_states = any(state.startswith("basal_") for state in supplied_states)
+    if dendrite_prefixed and has_apical_states and not has_basal_states:
+        requested_compartments = ("apical",)
+    use_state_colors = len(requested_compartments) == 1
     forest_color_fn: Any = None
     if dendrite_prefixed:
         def _dendrite_forest_color(row: Mapping[str, Any], label: str, kind: str) -> str:
             label_l = str(label or "").lower()
+            if use_state_colors and kind in {"state", "interaction"}:
+                state_label = label_l.replace("basal_", "").replace("apical_", "")
+                if state_label.startswith(("quiet", "nrem", "rem", "active")):
+                    return state_display_color(state_label)
             if "apical" in label_l:
-                return BOX_COLORS.get("apical", "#DD8452")
+                return BOX_COLORS.get("apical", "#b8bec7")
             if "basal" in label_l:
-                return BOX_COLORS.get("basal", "#4C72B0")
+                return BOX_COLORS.get("basal", "#6b7280")
             if kind == "state":
-                return "#1f77b4"
+                return MIXED_MODEL_COLOR
             if kind == "compartment":
-                return "#1f77b4"
+                return MIXED_MODEL_COLOR
             if kind == "interaction":
-                return BOX_COLORS.get("apical", "#DD8452")
+                return BOX_COLORS.get("apical", "#b8bec7")
             if kind == "covariate":
-                return "#1f77b4"
+                return MIXED_MODEL_COLOR
             return {
                 "intercept": "#7f7f7f",
-            }.get(kind, "#1f77b4")
+            }.get(kind, MIXED_MODEL_COLOR)
         forest_color_fn = _dendrite_forest_color
     if dendrite_prefixed:
         resp_basal, resp_apical, resp_other = _split_dendrite_state_values(resp)
@@ -2124,7 +2155,7 @@ def write_state_mixed_model_poster_figure(
                 cohort_label=cohort_label,
                 significant_states=sorted(significant_states),
             )
-            _forest_panel(ax_forest, forest_rows, title=f"{cohort_label} mixed model ({p_source_label})", show_legend=True, color_fn=forest_color_fn)
+            _forest_panel(ax_forest, forest_rows, title=f"{cohort_label} mixed model ({p_source_label})", show_legend=show_forest_legend, color_fn=forest_color_fn)
             ax_forest.text(0.98, 0.02, p_source_label, transform=ax_forest.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
     else:
         cohort_specs = [("responsive", resp, 0), ("nonresponsive", nonresp, 1)]
@@ -2163,7 +2194,7 @@ def write_state_mixed_model_poster_figure(
                 sample_sizes=(responsive_state_sample_sizes if cohort_label == "responsive" else nonresponsive_state_sample_sizes) or {state: int(len(_finite_array(values.get(state, [])))) for state in present_state_order},
                 horizontal=True,
             )
-            _forest_panel(ax_forest, forest_rows, title=f"{cohort_label} mixed model ({p_source_label})", show_legend=True, color_fn=forest_color_fn)
+            _forest_panel(ax_forest, forest_rows, title=f"{cohort_label} mixed model ({p_source_label})", show_legend=show_forest_legend, color_fn=forest_color_fn)
             ax_forest.text(0.98, 0.02, p_source_label, transform=ax_forest.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
 
     fig.suptitle(f"{entity_label.capitalize()} {title}", fontsize=FIGURE_TITLE_FS, y=0.985)
@@ -2186,21 +2217,57 @@ def write_combined_state_mixed_model_poster_figure(
     title: str = "Df/F and event frequency mixed models",
     dff_preferred_response_keys: Sequence[str] | None = None,
     frequency_preferred_response_keys: Sequence[str] | None = None,
+    compartments: Sequence[str] | None = None,
 ) -> Optional[str]:
     """Write descriptive boxplots above side-by-side dF/F/frequency forests."""
     if plt is None:
         return None
 
+    displayed_state_order = [str(state) for state in state_order if str(state).strip()]
+    supplied_value_states = []
+    for values in (dff_state_values, frequency_state_values):
+        if isinstance(values, Mapping):
+            for branch in values.values():
+                if isinstance(branch, Mapping):
+                    supplied_value_states.extend(str(state) for state in branch)
+    has_apical_values = any(state.startswith("apical_") for state in supplied_value_states)
+    has_basal_values = any(state.startswith("basal_") for state in supplied_value_states)
+    single_apical_compartment = (
+        len(tuple(compartments or ())) == 1
+        and str(tuple(compartments)[0]).strip().lower() == "apical"
+    ) or (has_apical_values and not has_basal_values)
+    model_state_order = (
+        [f"apical_{state}" for state in displayed_state_order]
+        if single_apical_compartment and not any(state.startswith(("apical_", "basal_")) for state in displayed_state_order)
+        else list(displayed_state_order)
+    )
+
     def _rows_by_cohort(value: Any, preferred: Sequence[str] | None) -> dict[str, list[dict[str, Any]]]:
+        def _filter(rows: Any) -> list[dict[str, Any]]:
+            filtered = filter_mixed_model_terms_to_states(
+                _select_mixed_model_rows(rows, preferred_response_keys=preferred),
+                model_state_order,
+            )
+            if single_apical_compartment:
+                # The combined multi-dendrites view is apical-only. Keep state
+                # effects, but do not show basal/apical main effects or their
+                # interactions as if they were additional state comparisons.
+                filtered = [
+                    row for row in filtered
+                    if not any(
+                        token in str(row.get("term") or row.get("contrast_name") or "").lower()
+                        for token in ("basal", "apical", "compartment")
+                    )
+                ]
+            return filtered
+
         if isinstance(value, Mapping) and ("responsive" in value or "nonresponsive" in value):
             return {
-                cohort: filter_mixed_model_terms_to_states(
-                    _select_mixed_model_rows(value.get(cohort), preferred_response_keys=preferred), state_order
-                )
+                cohort: _filter(value.get(cohort))
                 for cohort in ("responsive", "nonresponsive")
                 if isinstance(value.get(cohort), Mapping)
             }
-        rows = filter_mixed_model_terms_to_states(_select_mixed_model_rows(value, preferred_response_keys=preferred), state_order)
+        rows = _filter(value)
         return {"responsive": rows, "nonresponsive": rows}
 
     dff_rows = _rows_by_cohort(dff_mixed_model_rows, dff_preferred_response_keys)
@@ -2239,10 +2306,10 @@ def write_combined_state_mixed_model_poster_figure(
             for state, count in (_sizes(sizes, cohort) or {}).items():
                 combined_sizes[str(state)] = combined_sizes.get(str(state), 0) + int(count)
         box_ax = fig.add_subplot(outer[0, column])
-        _boxplot(box_ax, combined_values, state_order, title=f"{metric_label} distributions", ylabel=ylabel, sample_sizes=combined_sizes or None, horizontal=True)
+        _boxplot(box_ax, combined_values, displayed_state_order, title=f"{metric_label} distributions", ylabel=ylabel, sample_sizes=combined_sizes or None, horizontal=True)
         forest_ax = fig.add_subplot(outer[1, column])
         rows = list(rows_by_cohort.get("responsive", [])) + list(rows_by_cohort.get("nonresponsive", []))
-        _forest_panel(forest_ax, rows, title=f"{metric_label} mixed model ({p_source_label})", ylabel="Estimate (95% CI)", show_legend=True)
+        _forest_panel(forest_ax, rows, title=f"{metric_label} mixed model ({p_source_label})", ylabel="Estimate (95% CI)", show_legend=False)
         forest_ax.text(0.98, 0.02, ylabel, transform=forest_ax.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
     fig.suptitle(f"{entity_label.capitalize()} {title}", fontsize=FIGURE_TITLE_FS, y=0.985)
     fig.subplots_adjust(left=0.07, right=0.985, top=0.91, bottom=0.08, wspace=0.22, hspace=0.34)
@@ -2364,6 +2431,7 @@ def write_blank_movie_state_boxplot_figure(
     print(f"[poster] {entity_label} blank/movie source states: blank={blank_state_order}; movie={movie_state_order}", file=sys.stderr)
     dendrite_grouped = str(entity_label).strip().lower() == "dendrite" or any(str(key).startswith(("basal_", "apical_")) for key in list(responsive_blank_values) + list(responsive_movie_values) + list(nonresponsive_blank_values) + list(nonresponsive_movie_values))
     requested_compartments = tuple(str(value).strip().lower() for value in (compartments or ("basal", "apical")) if str(value).strip().lower() in {"basal", "apical"}) or ("basal", "apical")
+    use_state_colors = len(requested_compartments) == 1
 
     def _split_compartment_values(values: Mapping[str, Sequence[float]]) -> tuple[dict[str, Sequence[float]], dict[str, Sequence[float]], dict[str, Sequence[float]]]:
         basal: dict[str, Sequence[float]] = {}
@@ -2418,23 +2486,27 @@ def write_blank_movie_state_boxplot_figure(
         basal_state_map = {state: _finite_array(basal_values.get(state, [])) for state in state_order}
         apical_state_map = {state: _finite_array(apical_values.get(state, [])) for state in state_order}
         all_data: list[np.ndarray] = []
-        compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)]
+        compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#6b7280"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#b8bec7"), 0.18)]
         compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
         for compartment, summary_map, color, offset in compartment_specs:
             positions: list[float] = []
             data: list[np.ndarray] = []
+            plotted_states: list[str] = []
             for idx, state in enumerate(state_order, start=1):
                 arr = summary_map.get(state, np.asarray([], dtype=float))
                 if arr.size:
                     positions.append(float(idx) + offset)
                     data.append(arr)
+                    plotted_states.append(str(state))
             if not data:
                 continue
             bp = ax.boxplot(data, positions=positions, widths=0.28, patch_artist=True, showfliers=False, vert=False)
-            _set_boxplot_colors(bp, [color] * len(data))
-            for pos, arr in zip(positions, data):
+            box_colors = [compartment_display_color(state_display_color(state), compartment) for state in plotted_states]
+            _set_boxplot_colors(bp, box_colors, [compartment_hatch(compartment)] * len(plotted_states))
+            for pos, arr, state in zip(positions, data, plotted_states):
                 jitter = rng.uniform(-0.08, 0.08, size=arr.size)
-                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=color, edgecolor="none")
+                plot_color = compartment_display_color(state_display_color(state), compartment)
+                ax.scatter(arr, np.full(arr.size, pos) + jitter, s=14, alpha=0.48, color=plot_color, edgecolor="#444444", linewidth=0.35)
             all_data.extend(data)
         ax.set_yticks(range(1, len(state_order) + 1))
         ax.set_yticklabels([_state_display_label(state) for state in state_order], fontsize=FIGURE_TICK_FS)
@@ -2464,7 +2536,7 @@ def write_blank_movie_state_boxplot_figure(
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y_low, y_low, y_high, y_high], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y_high + 0.06, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
-            compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)]
+            compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#6b7280"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#b8bec7"), 0.18)]
             compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
             for compartment, summary_map, color, offset in compartment_specs:
                 sample_map = sample_sizes_basal if compartment == "basal" else sample_sizes_apical
@@ -2473,18 +2545,20 @@ def write_blank_movie_state_boxplot_figure(
                     if not arr.size:
                         continue
                     sample_n = int(sample_map.get(state, int(arr.size))) if sample_map is not None else int(arr.size)
-                    ax.text(count_x, float(idx) + offset, f"n={sample_n}", color=color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
+                    count_color = state_display_color(state) if use_state_colors else color
+                    ax.text(count_x, float(idx) + offset, f"n={sample_n}", color=count_color, fontsize=FIGURE_NOTE_FS - 1, ha="left", va="center", clip_on=False)
             for level, state in enumerate(sig_states):
                 y = float(state_order.index(state) + 1)
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y, y, y + 0.35, y + 0.35], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y + 0.35, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
         legend_handles = [
-            Line2D([0], [0], color=BOX_COLORS.get("basal", "#4C72B0"), marker="s", linestyle="", markersize=8, label="Basal"),
-            Line2D([0], [0], color=BOX_COLORS.get("apical", "#DD8452"), marker="s", linestyle="", markersize=8, label="Apical"),
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("basal"), label="Basal"),
+            Patch(facecolor="#dddddd", edgecolor="#555555", hatch=compartment_hatch("apical"), label="Apical"),
         ]
         legend_handles = [handle for handle in legend_handles if handle.get_label().lower() in requested_compartments]
-        ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
+        if not use_state_colors:
+            ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
         ax.text(0.02, 0.98, cohort_label, transform=ax.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
 
     if dendrite_grouped:

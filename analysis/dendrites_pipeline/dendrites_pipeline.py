@@ -59,7 +59,7 @@ from analysis.shared.pipeline_logging import (
 )
 from analysis.shared.result_layout import resolve_result_layout
 from analysis.shared.figure_paths import poster_ready_root
-from analysis.shared.state_utils import resolve_repo_path
+from analysis.shared.state_utils import cohort_display_color, compartment_display_color, resolve_repo_path, state_display_color
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_context import PipelineCacheContext
 from analysis.shared.cache_utils import METHODOLOGY_VERSION
@@ -2594,7 +2594,7 @@ def plot_visual_response_entity_figure(
 
     for trace in blank_traces:
         blank_ax.plot(cut_time, trace, color="#9AA0A6", linewidth=0.7, alpha=0.10, zorder=1)
-    blank_ax.plot(cut_time, blank_mean_trace, color="#7F8790", linewidth=2.6, zorder=3)
+    blank_ax.plot(cut_time, blank_mean_trace, color=cohort_display_color("nonresponsive"), linewidth=2.6, zorder=3)
     blank_ax.set_title("Blank traces", fontsize=POSTER_TITLE_SIZE - 4)
     blank_ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
     blank_ax.set_ylabel("dF/F", fontsize=POSTER_LABEL_SIZE)
@@ -2604,8 +2604,8 @@ def plot_visual_response_entity_figure(
     blank_ax.text(0.02, 0.98, f"trials: blank={len(blank_traces)}", transform=blank_ax.transAxes, ha="left", va="top", fontsize=POSTER_NOTE_SIZE - 3, color="#444444")
 
     for trace in visual_traces:
-        movie_ax.plot(cut_time, trace, color="#F58518", linewidth=0.7, alpha=0.10, zorder=1)
-    movie_ax.plot(cut_time, visual_mean_trace, color="#D97706", linewidth=2.6, zorder=3)
+        movie_ax.plot(cut_time, trace, color=cohort_display_color("responsive"), linewidth=0.7, alpha=0.10, zorder=1)
+    movie_ax.plot(cut_time, visual_mean_trace, color=cohort_display_color("responsive"), linewidth=2.6, zorder=3)
     movie_ax.set_title("Movies traces", fontsize=POSTER_TITLE_SIZE - 4)
     movie_ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
     movie_ax.set_ylabel("dF/F", fontsize=POSTER_LABEL_SIZE)
@@ -2616,7 +2616,7 @@ def plot_visual_response_entity_figure(
 
     data = [blank_values, visual_values]
     bp = box_ax.boxplot(data, positions=[1.0, 2.0], widths=0.58, patch_artist=True, showfliers=False)
-    for patch, color in zip(bp.get("boxes", []), ["#D9D9D9", "#F8C38B"]):
+    for patch, color in zip(bp.get("boxes", []), [cohort_display_color("nonresponsive"), cohort_display_color("responsive")]):
         patch.set_facecolor(color)
         patch.set_edgecolor("#444444")
         patch.set_alpha(0.95)
@@ -3157,7 +3157,7 @@ def plot_roi_metrics_figure(
         return None
     fig, axes = plt.subplots(1, len(panels), figsize=(max(6.8, 4.2 * len(panels)), 4.8), squeeze=False)
     cohorts = ("all", "responsive", "nonresponsive")
-    colors = {"all": "#777777", "responsive": "#2ca02c", "nonresponsive": "#d62728"}
+    colors = {"all": cohort_display_color("all"), "responsive": cohort_display_color("responsive"), "nonresponsive": cohort_display_color("nonresponsive")}
     for axis, (label, panel_counts) in zip(axes.ravel(), panels):
         compartments = list(panel_counts)
         x = np.arange(len(compartments))
@@ -3322,7 +3322,7 @@ def plot_spine_regression_qc_checkpoint(
         if start < 0 or end <= start or start >= time.size:
             continue
         end_index = min(end - 1, time.size - 1)
-        ax.axvspan(time[start], time[end_index], color="#d62728", alpha=0.14, zorder=3)
+        ax.axvspan(time[start], time[end_index], color="#e45756", alpha=0.14, zorder=3)
     ax.set_title("Spine-specific trace and event runs", fontsize=POSTER_TITLE_SIZE)
     ax.set_xlabel("Time (s)", fontsize=POSTER_LABEL_SIZE)
     ax.set_ylabel("Spine-specific dF/F", fontsize=POSTER_LABEL_SIZE)
@@ -3336,7 +3336,7 @@ def plot_spine_regression_qc_checkpoint(
     if noncoincident_event_runs:
         legend_handles.append(Patch(facecolor="#f58518", edgecolor="none", alpha=0.18, label="Spine event (noncoincident)"))
     if coincident_event_runs:
-        legend_handles.append(Patch(facecolor="#d62728", edgecolor="none", alpha=0.18, label="Spine event (coincident)"))
+        legend_handles.append(Patch(facecolor="#e45756", edgecolor="none", alpha=0.18, label="Spine event (coincident)"))
     ax.legend(handles=legend_handles, frameon=False, fontsize=POSTER_LEGEND_SIZE, loc="upper right")
     freq_lines = []
     def fmt_rate(value: Any) -> str:
@@ -3808,7 +3808,7 @@ def _mixed_model_observed_mean_payload(
     return summary
 
 def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
-    fallback_palette = ["#1f77b4", "#4C72B0", "#DD8452", "#55A868", "#C44E52", "#8172B2", "#CCB974", "#64B5CD"]
+    fallback_palette = ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#8b5cf6", "#bab0ab", "#6b7280"]
     if design.get("include_split_group"):
         split_group_reference = design.get("split_group_reference")
         split_group_levels = list(dict.fromkeys([split_group_reference] + [group for group in design.get("split_group_levels", []) if group != split_group_reference])) if split_group_reference is not None else list(design.get("split_group_levels", []))
@@ -3838,7 +3838,7 @@ def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "compartment": compartment_reference,
                 "split_group": None,
                 "label": str(compartment_reference or "reference"),
-                "color": "#1f77b4",
+                "color": "#6b7280",
             }
         ]
         for index, compartment in enumerate(design.get("interaction_compartments", []), start=1):
@@ -3853,7 +3853,7 @@ def _mixed_model_series_specs(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                     }
                 )
         return series_specs
-    return [{"compartment": None, "split_group": None, "label": "predicted mean", "color": "#1f77b4"}]
+    return [{"compartment": None, "split_group": None, "label": "predicted mean", "color": "#6b7280"}]
 
 def _mixed_model_contrast_sort_key(row: Dict[str, Any]) -> Tuple[int, int, int, int, str]:
     contrast_type = str(row.get("contrast_type"))
@@ -4461,7 +4461,7 @@ def plot_spine_coactivity_basal_apical_distribution_figure(
     fig_height = min(max(4.4, 0.58 * len(state_labels) + 2.9), 10.0)
     fig, ax = plt.subplots(figsize=(fig_width, fig_height), squeeze=True)
     state_positions = np.arange(1, len(state_labels) + 1, dtype=float)
-    compartment_colors = {"basal": "#1f77b4", "apical": "#d95f02"}
+    compartment_colors = {"basal": "#6b7280", "apical": "#b8bec7"}
     compartment_offsets = {"basal": -0.16, "apical": 0.16}
     from matplotlib.patches import Patch
     legend_handles = [
@@ -5035,10 +5035,10 @@ def plot_mixed_model_forest_figure(
 
     term_colors = {
         "intercept": "#7f7f7f",
-        "state": "#1f77b4",
-        "compartment": "#2ca02c",
+        "state": "#54a24b",
+        "compartment": "#6b7280",
         "split_group": "#9467bd",
-        "interaction": "#ff7f0e",
+        "interaction": "#6b7280",
         "cohort": "#17a2b8",
         "covariate": "#9467bd",
     }
@@ -5263,7 +5263,7 @@ def plot_mixed_model_predicted_means_figure(
             compartment = series_spec.get("compartment")
             split_group = series_spec.get("split_group")
             label = str(series_spec.get("label") or "predicted mean")
-            color = str(series_spec.get("color") or "#1f77b4")
+            color = str(series_spec.get("color") or "#6b7280")
             predicted: List[float] = []
             observed: List[float] = []
             observed_sem: List[float] = []
@@ -5446,10 +5446,10 @@ def plot_mixed_model_contrasts_checkpoint(
     ordered_rows = sorted(rows, key=contrast_sort_key)
     contrast_labels = [_mixed_model_contrast_label(row) for row in ordered_rows]
     type_colors = {
-        "state_pair": "#1f77b4",
-        "basal_apical": "#d95f02",
+        "state_pair": "#54a24b",
+        "basal_apical": "#6b7280",
         "split_group_pair": "#9467bd",
-        "visual_response_cohort": "#17a2b8",
+        "visual_response_cohort": "#0072B2",
     }
     legend_handles = [
         Line2D([0], [0], marker="o", linestyle="none", markerfacecolor=type_colors["state_pair"], markeredgecolor="white", markersize=8, label="state pair"),
@@ -5763,7 +5763,7 @@ def _build_event_detection_example_figure(
     spine_color = "#7a5195"
     dendrite_color = "#4477aa"
     event_color = "#8b0000"
-    spine_event_color = "#d62728"
+    spine_event_color = "#e45756"
     noncoincident_color = "#f58518"
 
     compact_rc = {

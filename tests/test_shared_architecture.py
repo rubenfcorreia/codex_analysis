@@ -24,6 +24,16 @@ def test_shared_figure_roots_are_canonical() -> None:
     assert poster_ready_root("/tmp/repo", "multi_dendrites_pipeline") == Path("/tmp/repo/results/poster_ready/multi_dendrites_pipeline")
 
 
+def test_dendrite_poster_imports_shared_compartment_palette() -> None:
+    """The poster module must use the canonical shared palette helpers."""
+    from analysis.shared import state_utils
+    from analysis.shared.plots import dendrite_poster
+
+    assert callable(state_utils.compartment_display_color)
+    assert callable(state_utils.compartment_hatch)
+    assert dendrite_poster.compartment_hatch("apical") == "///"
+
+
 def test_soma_poster_preset_fallback_filters_state_families() -> None:
     from analysis.soma_bouton_pipeline.soma_bouton_pipeline import _filter_poster_preset_rows
 

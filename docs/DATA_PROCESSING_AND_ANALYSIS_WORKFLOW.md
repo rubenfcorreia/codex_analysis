@@ -475,6 +475,11 @@ Use `--plots-only`/`--figures-only` when numerical analysis is already complete
 and only the figures need to be redone. Poster-only runs default to the canonical `quiet_blank_movies_sleep_states` and
 `nrem_substates_vs_sleep` presets. Use `--comparison-presets` to narrow that
 scope. Poster outputs are isolated under `results/poster_ready/<pipeline>/<preset>/`.
+For multi-dendrites, preset-independent figures such as visual-response and correlation summaries are written once under `results/poster_ready/multi_dendrites_pipeline/combined/`; they are not duplicated inside each preset directory.
+
+### Plot color contract
+
+Active state plots use the canonical sleep-state palette: Quiet Awake/quiet variants are orange (`#f58518`), NREM variants green (`#54a24b`), REM variants red (`#e45756`), and active/all blue (`#4c78a8`). Responsive and nonresponsive cohorts use blue (`#0072B2`) and vermilion (`#D55E00`) as distinct outline or line colors. When both dimensions are shown, state is encoded by fill and responsiveness by outline; matched-unit trajectory lines remain neutral gray. Basal is the solid compartment fill and apical is a lighter version of the same state color with `///` hatching. Apical-only figures omit basal/apical comparison legends.
 Use `--poster-families` to regenerate only `state_summary`, `blank_movie`,
 `visual_response`, `mixed_model`, `day_normalized`, `correlation`, or `spine_coactivity`; this
 selection is independent of the analysis-family cache selection. Poster runs now write
