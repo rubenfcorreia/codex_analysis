@@ -21,8 +21,8 @@ def test_poster_profile_selects_only_poster_dependencies():
         configured_families=None,
         profile="poster_only",
     )
-    assert plan.selected == ("state", "mixed_model", "spine_coactivity")
-    assert plan.omitted == ("correlation",)
+    assert plan.selected == ("state", "mixed_model", "correlation", "spine_coactivity")
+    assert plan.omitted == ()
 
 
 def test_explicit_empty_family_selection_remains_empty():

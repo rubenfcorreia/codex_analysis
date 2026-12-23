@@ -3204,7 +3204,11 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     blank_preset_comparison_rows: List[Dict[str, Any]] = []
     movie_preset_comparison_rows: List[Dict[str, Any]] = []
     if bool(config.get("generate_poster_ready_figures", True)):
-        poster_output_dir = ensure_dir(poster_ready_root(repo_root, "soma_bouton_pipeline"))
+        poster_output_dir = poster_ready_root(repo_root, "soma_bouton_pipeline")
+        preset_name = str(config.get("comparison_preset_name") or "default").strip() or "default"
+        if poster_output_dir.name != preset_name:
+            poster_output_dir = poster_output_dir / preset_name
+        poster_output_dir = ensure_dir(poster_output_dir)
 
         def _state_values_from_rows(rows: Sequence[Dict[str, Any]], value_key: str = "mean") -> Dict[str, List[float]]:
             grouped: Dict[str, Dict[str, List[float]]] = {}

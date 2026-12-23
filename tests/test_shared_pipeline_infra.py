@@ -433,13 +433,26 @@ def test_shared_comparison_preset_plan_includes_required_presets() -> None:
         poster_ready_only=True,
         poster_required_names=POSTER_REQUIRED_COMPARISON_PRESETS,
     )
-    assert [name for name, _ in poster_plan.presets] == [
-        'movies_state_comparisons',
-        'blank_state_comparisons',
-        'all_states',
-    ]
-    assert poster_plan.reference_preset_name == 'all_states'
+    # Explicit poster selection narrows the run; canonical defaults are used
+    # only when no --comparison-presets selection is supplied.
+    assert [name for name, _ in poster_plan.presets] == ['movies_state_comparisons']
+    assert poster_plan.reference_preset_name == 'movies_state_comparisons'
 
+
+
+def test_poster_defaults_select_canonical_presets_when_unspecified() -> None:
+    presets = [
+        ('quiet_blank_movies_sleep_states', {}),
+        ('nrem_substates_vs_sleep', {}),
+        ('all_states', {}),
+    ]
+    plan = build_comparison_preset_batch_plan(
+        presets, poster_ready_only=True, poster_required_names=POSTER_REQUIRED_COMPARISON_PRESETS
+    )
+    assert [name for name, _ in plan.presets] == [
+        'quiet_blank_movies_sleep_states', 'nrem_substates_vs_sleep'
+    ]
+    assert plan.reference_preset_name == 'quiet_blank_movies_sleep_states'
 
 
 def test_shared_comparison_preset_csv_loader_reads_sibling_results(tmp_path: Path) -> None:

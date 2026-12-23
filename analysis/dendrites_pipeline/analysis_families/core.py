@@ -16,6 +16,7 @@ from analysis.shared.analysis_families.common_helpers import build_event_info
 from analysis.shared.analysis_families.day_normalized import plot_summary as plot_day_normalized, run_family as run_day_normalized_family
 from analysis.shared.analysis_families.core import make_global_roi_id
 from analysis.shared.statistics import apply_bh_fdr_rows
+from analysis.shared.figure_paths import poster_ready_root
 from analysis.shared.plots.dendrite_plot_support import (
     ALL_REQUESTED_STATES,
     DEFAULT_BASAL_APICAL_STATES,
@@ -981,6 +982,10 @@ def run_cached_analysis(
                 plot_day_normalized(
                     day_result,
                     ((Path(figure_root) if figure_root is not None else (Path(output_dir) / "figures")) / "day_normalized"),
+                    poster_output_dir=(
+                        poster_ready_root(Path(__file__).resolve().parents[3], "dendrites_pipeline")
+                        / str(Path(output_dir).name)
+                    ),
                 )
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "day_normalized", results, base_meta=analysis_results_meta)

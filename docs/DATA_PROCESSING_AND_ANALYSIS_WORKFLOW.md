@@ -472,10 +472,12 @@ dependency closure when no explicit family list is supplied. It can therefore be
 run after a previous full run: compatible family caches are reused, missing or
 invalidated families are computed, and poster figures are regenerated.
 Use `--plots-only`/`--figures-only` when numerical analysis is already complete
-and only the figures need to be redone. For poster-only regeneration, add
-`--poster-families mixed_model`, `--poster-families spine_coactivity`, or
-`--poster-families poster_ready`; this selection is independent of the
-analysis-family cache selection. Poster runs now write
+and only the figures need to be redone. Poster-only runs default to the canonical `quiet_blank_movies_sleep_states` and
+`nrem_substates_vs_sleep` presets. Use `--comparison-presets` to narrow that
+scope. Poster outputs are isolated under `results/poster_ready/<pipeline>/<preset>/`.
+Use `--poster-families` to regenerate only `state_summary`, `blank_movie`,
+`visual_response`, `mixed_model`, `day_normalized`, `correlation`, or `spine_coactivity`; this
+selection is independent of the analysis-family cache selection. Poster runs now write
 `poster_figure_completeness` in the manifest, including expected families,
 generated files, missing families, and writer errors. An explicit empty family
 selection no longer means “all poster families.”

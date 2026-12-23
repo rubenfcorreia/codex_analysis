@@ -16817,6 +16817,7 @@ def write_poster_ready_figures(
         write_paired_state_summary_figure,
         write_state_mixed_model_poster_figure,
         write_combined_state_mixed_model_poster_figure,
+        write_correlation_poster_figure,
         write_visual_response_poster_figure,
     )
 
@@ -16824,7 +16825,12 @@ def write_poster_ready_figures(
     # Poster figures are shared at the pipeline-level figures root, not inside
     # a preset-specific figure leaf.
     poster_root = Path(results.get("poster_figure_root") or results.get("figure_output_root") or output_dir)
-    poster_output_dir = ensure_dir(Path(results.get("poster_output_dir") or poster_ready_root(REPO_ROOT, "dendrites_pipeline")))
+    configured_poster_output = results.get("poster_output_dir") or poster_run_params.get("poster_output_dir")
+    poster_output_dir = Path(configured_poster_output) if configured_poster_output else poster_root / "poster_ready"
+    preset_name = str(poster_run_params.get("comparison_preset_name") or results.get("comparison_preset_name") or "default").strip() or "default"
+    if poster_output_dir.name != preset_name:
+        poster_output_dir = poster_output_dir / preset_name
+    poster_output_dir = ensure_dir(poster_output_dir)
     poster_result_root = Path(results.get("output_root") or output_dir)
 
     preset_csv_cache: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
@@ -17255,6 +17261,39 @@ def write_poster_ready_figures(
                     print(f"[poster-debug] wrote blank/movie plot for {entity_key}: {state_path if state_path else None}", file=sys.stderr)
                     if state_path:
                         written.append(report_relative_path(Path(state_path), output_dir))
+    # Correlation is a descriptive poster family and remains useful even when
+    # mixed-model inference is unavailable.
+    correlation_rows = results.get("correlations", [])
+    if isinstance(correlation_rows, Sequence) and correlation_rows:
+        correlation_path = write_correlation_poster_figure(
+            output_dir=poster_output_dir / "correlation",
+            entity_label="dendrite",
+            correlation_rows=correlation_rows,
+            comparison_rows=results.get("state_comparisons", []),
+            output_stem="dendrite_correlation_summary_poster_ready",
+        )
+        if correlation_path:
+            written.append(report_relative_path(Path(correlation_path), output_dir))
+
+    # Persist a per-preset inventory so poster-only reruns are auditable.
+    poster_files = sorted(
+        str(path.relative_to(poster_output_dir))
+        for path in poster_output_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".svg", ".png", ".pdf"}
+    )
+    poster_manifest = build_figure_completeness_report(
+        poster_output_dir,
+        poster_files,
+        expected_families=("state", "mixed_model", "visual_response", "correlation"),
+    )
+    poster_manifest.update({
+        "pipeline": str(poster_run_params.get("pipeline_name") or results.get("pipeline") or ""),
+        "comparison_preset_name": preset_name,
+        "state_order": list(poster_state_order),
+        "data_mode": str(results.get("analysis_mode") or results.get("run_parameters", {}).get("analysis_mode") or ""),
+    })
+    (poster_output_dir / "poster_ready_manifest.json").write_text(json.dumps(poster_manifest, indent=2, sort_keys=True))
+    written.append(report_relative_path(poster_output_dir / "poster_ready_manifest.json", output_dir))
     return written
 
 def _active_roi_filter_cache_view(cache: Dict[str, Any], filter_config: Optional[Mapping[str, Any]]) -> Dict[str, Any]:

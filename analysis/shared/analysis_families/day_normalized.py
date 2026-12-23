@@ -229,59 +229,25 @@ def plot_summary(
             poster_folder = Path(poster_output_dir) / "day_normalized" / metric_name / anatomy
             poster_folder.mkdir(parents=True, exist_ok=True)
 
-            line_fig, line_ax = plt.subplots(figsize=(180 / 25.4, 105 / 25.4))
-            for cohort in cohorts:
-                cohort_rows = [
-                    row for row in anatomy_rows
-                    if cohort == "all" or str(row.get("visual_response_cohort") or "all") == cohort
-                ]
-                means = []
-                lows = []
-                highs = []
-                for index, state in enumerate(states):
-                    values = np.asarray([
-                        _float(row.get("difference"))
-                        for row in cohort_rows
-                        if str(row.get("state")) == state
-                    ], dtype=float)
-                    values = values[np.isfinite(values)]
-                    means.append(float(np.mean(values)) if values.size else np.nan)
-                    low, high = _bootstrap_ci(values, 12345 + index) if values.size else (np.nan, np.nan)
-                    lows.append(low)
-                    highs.append(high)
-                x = np.arange(len(states), dtype=float)
-                means_a = np.asarray(means, dtype=float)
-                lows_a = np.asarray(lows, dtype=float)
-                highs_a = np.asarray(highs, dtype=float)
-                valid = np.isfinite(means_a)
-                if not np.any(valid):
-                    continue
-                line_ax.plot(x[valid], means_a[valid], marker="o", linewidth=2.0, color=colors[cohort], label=labels[cohort])
-                line_ax.fill_between(x[valid], lows_a[valid], highs_a[valid], color=colors[cohort], alpha=0.16, linewidth=0)
-            line_ax.axhline(0, color="black", linewidth=0.8)
-            line_ax.set_xticks(np.arange(len(states)), states, rotation=35, ha="right")
-            line_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
-            line_ax.set_xlabel("State")
-            line_ax.set_title(f"Day-normalized {metric_name}: {anatomy} trajectory")
-            line_ax.legend(frameon=False)
-            line_ax.spines["top"].set_visible(False)
-            line_ax.spines["right"].set_visible(False)
-            line_fig.tight_layout()
-            for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"format": "png", "dpi": 300})):
-                path = poster_folder / f"day_normalized_{metric_name}_line.{suffix}"
-                line_fig.savefig(path, bbox_inches="tight", **kwargs)
-                paths.append(path)
-            plt.close(line_fig)
+            # Poster output is one coherent figure: state distributions above and
+            # same-unit trajectories below.  A trajectory is keyed by day and
+            # unit, so units are never connected across experiment-days.
+            import matplotlib.pyplot as plt
+            from collections import defaultdict
 
-            box_fig, box_ax = plt.subplots(figsize=(180 / 25.4, 105 / 25.4))
-            box_data = []
+            colors = {"responsive": "#1f77b4", "nonresponsive": "#d95f02", "all": "#444444"}
+            labels = {"responsive": "Responsive", "nonresponsive": "Nonresponsive", "all": "All"}
+            fig = plt.figure(figsize=(190 / 25.4, 165 / 25.4), constrained_layout=True)
+            grid = fig.add_gridspec(2, 1, height_ratios=(1.05, 1.0), hspace=0.34)
+            box_ax = fig.add_subplot(grid[0])
+            line_ax = fig.add_subplot(grid[1], sharex=box_ax)
             positions = []
+            box_data = []
             box_colors = []
             for state_index, state in enumerate(states):
                 for offset, cohort in enumerate(cohorts):
                     values = np.asarray([
-                        _float(row.get("difference"))
-                        for row in anatomy_rows
+                        _float(row.get("difference")) for row in anatomy_rows
                         if str(row.get("state")) == state
                         and (cohort == "all" or str(row.get("visual_response_cohort") or "all") == cohort)
                     ], dtype=float)
@@ -290,8 +256,8 @@ def plot_summary(
                         position = float(state_index + 1)
                         if len(cohorts) > 1:
                             position += -0.18 if offset == 0 else 0.18
-                        box_data.append(values)
                         positions.append(position)
+                        box_data.append(values)
                         box_colors.append(colors[cohort])
             if box_data:
                 box = box_ax.boxplot(box_data, positions=positions, widths=0.28, patch_artist=True, showfliers=False)
@@ -300,28 +266,41 @@ def plot_summary(
                     patch.set_alpha(0.75)
                 rng = np.random.default_rng(7)
                 for values, position, color in zip(box_data, positions, box_colors):
-                    jitter = rng.uniform(-0.06, 0.06, values.size)
-                    box_ax.scatter(np.full(values.size, position) + jitter, values, s=12, alpha=0.38, color=color, edgecolor="none")
+                    box_ax.scatter(np.full(values.size, position) + rng.uniform(-0.06, 0.06, values.size), values, s=12, alpha=0.35, color=color, edgecolor="none")
+            trajectories = defaultdict(dict)
+            for row in anatomy_rows:
+                cohort = str(row.get("visual_response_cohort") or "all")
+                trajectory_key = (cohort, str(row.get("day_id") or ""), _unit_key(row))
+                state = str(row.get("state") or "")
+                value = _float(row.get("difference"))
+                if trajectory_key[1] and trajectory_key[2] and state and np.isfinite(value):
+                    trajectories[trajectory_key].setdefault(state, []).append(value)
+            for (cohort, _day, _unit), state_map in trajectories.items():
+                if len(state_map) < 2:
+                    continue
+                valid_states = [state for state in states if state in state_map]
+                if len(valid_states) < 2:
+                    continue
+                values = [float(np.mean(state_map[state])) for state in valid_states]
+                line_ax.plot([states.index(state) + 1 for state in valid_states], values, color=colors.get(cohort, "#777777"), alpha=0.22, linewidth=0.8, marker="o", markersize=2.2)
             box_ax.axhline(0, color="black", linewidth=0.8)
-            box_ax.set_xticks(np.arange(1, len(states) + 1), states, rotation=35, ha="right")
+            line_ax.axhline(0, color="black", linewidth=0.8)
             box_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
-            box_ax.set_xlabel("State")
-            box_ax.set_title(f"Day-normalized {metric_name}: {anatomy} by state")
-            box_ax.legend(
-                handles=[
-                    plt.Line2D([0], [0], color=colors[cohort], marker="s", linestyle="", label=labels[cohort])
-                    for cohort in cohorts
-                ],
-                frameon=False,
-            )
-            box_ax.spines["top"].set_visible(False)
-            box_ax.spines["right"].set_visible(False)
-            box_fig.tight_layout()
+            line_ax.set_ylabel(METRIC_SPECS[metric_name]["difference_label"])
+            line_ax.set_xlabel("State")
+            line_ax.set_xticks(np.arange(1, len(states) + 1), states, rotation=35, ha="right")
+            box_ax.set_title(f"Day-normalized {metric_name}: distributions and matched-unit trajectories ({anatomy})")
+            handles = [plt.Line2D([0], [0], color=colors[cohort], marker="s", linestyle="", label=labels[cohort]) for cohort in cohorts]
+            if handles:
+                box_ax.legend(handles=handles, frameon=False, loc="best")
+            for axis in (box_ax, line_ax):
+                axis.spines["top"].set_visible(False)
+                axis.spines["right"].set_visible(False)
             for suffix, kwargs in (("svg", {"format": "svg"}), ("png", {"format": "png", "dpi": 300})):
-                path = poster_folder / f"day_normalized_{metric_name}_state_boxplot.{suffix}"
-                box_fig.savefig(path, bbox_inches="tight", **kwargs)
+                path = poster_folder / f"day_normalized_{metric_name}_boxplot_lines.{suffix}"
+                fig.savefig(path, bbox_inches="tight", **kwargs)
                 paths.append(path)
-            plt.close(box_fig)
+            plt.close(fig)
     return paths
 
 

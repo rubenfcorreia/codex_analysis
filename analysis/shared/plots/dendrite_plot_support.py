@@ -1634,6 +1634,13 @@ def _classify_visual_response_rows(
                 "responsive": bool(summary.get("responsive", False)),
                 "cohort": str(summary.get("cohort") or ("responsive" if summary.get("responsive", False) else "nonresponsive")),
             }
+            # Preserve the source metadata needed by the shared poster visual-response
+            # renderer. The summary itself intentionally stores only aggregate values.
+            if kind == "dendrite" and observation_rows:
+                first_trial = next((trial for trial in observation_rows if isinstance(trial, dict)), {})
+                for key in ("source_path", "mode", "roi_index", "exp_id"):
+                    if first_trial.get(key) is not None:
+                        row[key] = first_trial[key]
             rows.append(row)
     by_compartment: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -10750,8 +10757,6 @@ def build_shared_shuffle_cache(
         animal_entry = animals[animal_id]
         for global_dendrite_id, dendrite_record in sorted(animal_entry.get("dendrites", {}).items()):
             for day_id, d_obs in sorted(dendrite_record.get("observations", {}).items()):
-                if allowed_scopes and f"{day_id}|{day_id}" not in allowed_scopes and f"{day_id}|{experiments.get(day_id, {}).get(date) or day_id}" not in allowed_scopes:
-                    continue
                 exp_meta = experiments.get(day_id)
                 if exp_meta is None:
                     continue
@@ -10894,6 +10899,7 @@ def process_experiment(
     basal_expids: Sequence[str],
     apical_expids: Sequence[str],
     explicit_locomotion_threshold: Optional[float],
+    all_rois_as_dendrites: bool = False,
 ) -> Dict[str, Any]:
     # Load one experiment and normalize everything into the cache schema used downstream.
     animal_id = derive_animal_id(exp_id)
@@ -10980,8 +10986,26 @@ def process_experiment(
     else:
         conversion_source_exp = None
         used_fallback = False
-        conversion_alert = f"[ALERT] No SpinesGUI conversion library found for {exp_id}; treating it as soma-only."
+        conversion_alert = (
+            f"[INFO] No SpinesGUI conversion library found for {exp_id}; "
+            "using every calcium ROI as an independent dendrite."
+            if all_rois_as_dendrites
+            else f"[ALERT] No SpinesGUI conversion library found for {exp_id}; treating it as soma-only."
+        )
         eprint(conversion_alert)
+        if all_rois_as_dendrites:
+            conversion_mode = "all_rois_as_dendrites"
+            conversion_library = {
+                str(index): {
+                    "general_roi_id": index, "mode": conversion_mode,
+                    "roi_type_code": 1, "conversion_index": index,
+                    "plane": 0, "plane_roi_id": index, "conversion_plane": 0,
+                    "cell_id": index, "dendrite_id": index, "spine_id": None,
+                    "is_dendrite": True, "is_spine": False,
+                    "anchor_id": f"roi{index}",
+                }
+                for index in range(calcium_matrix.shape[0])
+            }
     # Group the experiment by compartment so later comparisons can split basal, apical, movie, and sleep data.
     # Sleep experiments inherit basal/apical from the same-day source when possible so anatomy stays separated.
     compartment = resolve_experiment_compartment(
@@ -11039,7 +11063,7 @@ def process_experiment(
         "source_paths": {k: str(v) if v is not None else None for k, v in exp_paths.items()},
         "source_signal_key": source_signal_key,
         "channel": channel,
-        "analysis_mode": "soma_only" if conversion_path is None else ("dendrite_spine" if conversion_mode == "normal" else conversion_mode),
+        "analysis_mode": ("soma_only" if conversion_path is None and not all_rois_as_dendrites else ("dendrite_spine" if conversion_mode == "normal" else conversion_mode)),
         "conversion": {
             "path": str(conversion_path) if conversion_path is not None else None,
             "source_exp_id": conversion_source_exp,
@@ -11288,8 +11312,8 @@ def merge_animal_cache(target: Dict[str, Any], update: Dict[str, Any]) -> None:
             s_current["date"] = spine_record["date"]
             for exp_id, s_obs in spine_record["observations"].items():
                 s_current["observations"][exp_id] = s_obs
-        for exp_id, local in spine_record["local_ids"].items():
-            s_current["local_ids"][exp_id] = local
+            for exp_id, local in spine_record["local_ids"].items():
+                s_current["local_ids"][exp_id] = local
 def make_day_id(animal_id: str, date: str, compartment: str) -> str:
     return f"{animal_id}|{date}|{compartment}"
 def grouped_experiments_by_day(cache: Dict[str, Any]) -> Dict[Tuple[str, str, str], List[str]]:
@@ -16960,6 +16984,7 @@ def write_poster_ready_figures(
         write_blank_movie_state_boxplot_figure,
         write_state_mixed_model_poster_figure,
         write_combined_state_mixed_model_poster_figure,
+        write_correlation_poster_figure,
         write_visual_response_poster_figure,
     )
 
@@ -16972,8 +16997,31 @@ def write_poster_ready_figures(
         or results.get("figure_output_root")
         or output_dir
     )
-    poster_output_dir = ensure_dir(Path(results.get("poster_output_dir") or poster_run_params.get("poster_output_dir") or (poster_root / "poster_ready")))
+    configured_poster_output = results.get("poster_output_dir") or poster_run_params.get("poster_output_dir")
+    poster_output_dir = Path(configured_poster_output) if configured_poster_output else poster_root / "poster_ready"
+    preset_name = str(poster_run_params.get("comparison_preset_name") or results.get("comparison_preset_name") or "default").strip() or "default"
+    if poster_output_dir.name != preset_name:
+        poster_output_dir = poster_output_dir / preset_name
+    poster_output_dir = ensure_dir(poster_output_dir)
     poster_result_root = Path(results.get("output_root") or output_dir)
+    pipeline_identity = str(
+        poster_run_params.get("pipeline_name")
+        or poster_run_params.get("analysis_name")
+        or results.get("pipeline")
+        or results.get("analysis_name")
+        or ""
+    ).strip().lower()
+    is_multi_dendrites = (
+        pipeline_identity in {"multi_dendrites", "multi_dendrites_pipeline"}
+        or "multi_dendrites_pipeline" in str(poster_output_dir)
+        or "multi_dendrites_pipeline" in str(poster_root)
+    )
+    if is_multi_dendrites:
+        # Remove only the legacy root-level artifact that predates preset-scoped
+        # multi-dendrites posters; current output is written under entity/family.
+        stale_legacy = poster_output_dir / "dendrite_state_mixed_model_poster_ready.svg"
+        if stale_legacy.exists():
+            stale_legacy.unlink()
 
     preset_csv_cache: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
 
@@ -16982,6 +17030,8 @@ def write_poster_ready_figures(
         cached_rows = preset_csv_cache.get(cache_key)
         if cached_rows is None:
             cached_rows = [dict(row) for row in load_comparison_preset_csv_rows(poster_result_root, preset_name, csv_name, logger=logger)]
+            if not cached_rows and poster_result_root.name == preset_name:
+                cached_rows = [dict(row) for row in load_comparison_preset_csv_rows(poster_result_root.parent, preset_name, csv_name, logger=logger)]
             preset_csv_cache[cache_key] = cached_rows
         return [dict(row) for row in cached_rows]
 
@@ -16989,8 +17039,17 @@ def write_poster_ready_figures(
     family_selection = figure_families if figure_families is not None else analysis_families
     selected_families = set(str(family) for family in (family_selection or []) if str(family))
     allow_all_families = family_selection is None
+    if not allow_all_families and "spine_coactivity" not in selected_families:
+        # Do not leave a previous full-run spine poster looking like a current
+        # multi-dendrites output when that family is not selected.
+        for stale_path in (
+            poster_output_dir / f"{DEFAULT_SPINE_COACTIVITY_OUTPUT_STEM}.svg",
+            poster_output_dir / f"{DEFAULT_SPINE_COACTIVITY_OUTPUT_STEM}.pdf",
+        ):
+            if stale_path.exists():
+                stale_path.unlink()
 
-    if allow_all_families or "mixed_model" in selected_families:
+    if (allow_all_families or "mixed_model" in selected_families) and not is_multi_dendrites:
         with step_scope("poster figure generation: mixed_model"):
             mixed_path = write_mixed_model_poster_figure(
             cache,
@@ -17142,15 +17201,31 @@ def write_poster_ready_figures(
             configured_state_order = [
                 str(state).strip()
                 for state in poster_run_params.get("state_comparison_states", [])
-                if str(state).strip() and "pupil" not in str(state).lower()
+                if str(state).strip()
             ]
-            poster_state_order = configured_state_order or selected_mixed_model_state_labels(results) or ["quiet_awake_blank", "quiet_awake_movies", "quiet_awake", "nrem", "rem"]
+            # Poster state order must be the exact state list selected by the
+            # active comparison preset. Do not collapse or remove blank/movie
+            # states here; presets such as all_states intentionally include
+            # them, while nrem_substates_vs_sleep intentionally does not.
+            poster_state_order = (
+                configured_state_order
+                or selected_mixed_model_state_labels(results)
+                or ["quiet_awake", "nrem_pupil_extra_small", "nrem_pupil_small", "nrem_pupil_medium", "nrem_pupil_big", "nrem_pupil_extra_big", "rem"]
+            )
             blank_state_order = ["quiet_awake_blank", "nrem_blank", "rem_blank"]
             movie_state_order = ["quiet_awake_movies", "nrem_movies", "rem_movies"]
 
             mixed_model_contrast_p_source = str(results.get("mixed_model_contrast_p_source") or "classical")
+            pipeline_identity = str(
+                poster_run_params.get("pipeline_name")
+                or poster_run_params.get("analysis_name")
+                or results.get("pipeline")
+                or results.get("analysis_name")
+                or ""
+            ).strip().lower()
+            is_multi_dendrites = pipeline_identity in {"multi_dendrites", "multi_dendrites_pipeline"}
             entity_specs = [
-                {"entity_key": "dendrite", "entity_label": "dendrite", "metric_key": "dendrite_mean", "visual_payload": results.get("dendrite_visual_response", {}), "responsive_mixed": results.get("mixed_model_visual_response_responsive_selected_state", {}) or results.get("mixed_model_visual_response_responsive", {}), "nonresponsive_mixed": results.get("mixed_model_visual_response_nonresponsive_selected_state", {}) or results.get("mixed_model_visual_response_nonresponsive", {}), "visual_compartments": ("basal", "apical")},
+                {"entity_key": "dendrite", "entity_label": "dendrite", "metric_key": "dendrite_mean", "visual_payload": results.get("dendrite_visual_response", {}), "responsive_mixed": results.get("mixed_model_visual_response_responsive_selected_state", {}) or results.get("mixed_model_visual_response_responsive", {}), "nonresponsive_mixed": results.get("mixed_model_visual_response_nonresponsive_selected_state", {}) or results.get("mixed_model_visual_response_nonresponsive", {}), "visual_compartments": ("apical",) if is_multi_dendrites else ("basal", "apical")},
                 {"entity_key": "spine", "entity_label": "spine", "metric_key": "spine_specific_mean", "visual_payload": results.get("spine_visual_response", {}), "responsive_mixed": results.get("mixed_model_visual_response_responsive_selected_state", {}) or results.get("mixed_model_visual_response_responsive", {}), "nonresponsive_mixed": results.get("mixed_model_visual_response_nonresponsive_selected_state", {}) or results.get("mixed_model_visual_response_nonresponsive", {}), "visual_compartments": (None,)},
             ]
             for spec in entity_specs:
@@ -17166,10 +17241,23 @@ def write_poster_ready_figures(
                 mixed_dir = ensure_dir(entity_root / "mixed_model")
                 blank_dir = ensure_dir(entity_root / "blank_movie_states")
                 rows = list(visual_payload.get("rows", [])) if isinstance(visual_payload, dict) else []
-                blank_preset_activity_rows = _assign_visual_response_cohorts(_load_preset_csv_rows("blank_state_comparisons", "state_activity_by_experiment.csv"), rows)
-                movie_preset_activity_rows = _assign_visual_response_cohorts(_load_preset_csv_rows("movies_state_comparisons", "state_activity_by_experiment.csv"), rows)
-                blank_preset_comparison_rows = _assign_visual_response_cohorts(_load_preset_csv_rows("blank_state_comparisons", "state_comparisons_movie.csv"), rows)
-                movie_preset_comparison_rows = _assign_visual_response_cohorts(_load_preset_csv_rows("movies_state_comparisons", "state_comparisons_movie.csv"), rows)
+                active_preset_name = str(poster_run_params.get("comparison_preset_name") or "").strip()
+                active_activity_rows = _load_preset_csv_rows(active_preset_name, "state_activity_by_experiment.csv") if active_preset_name in {"quiet_blank_movies_sleep_states", "nrem_substates_vs_sleep"} else []
+                active_comparison_rows = _load_preset_csv_rows(active_preset_name, "state_comparisons_movie.csv") if active_preset_name in {"quiet_blank_movies_sleep_states", "nrem_substates_vs_sleep"} else []
+                if active_activity_rows:
+                    blank_source = [row for row in active_activity_rows if str(row.get("state") or "").strip().lower().endswith("_blank")]
+                    movie_source = [row for row in active_activity_rows if str(row.get("state") or "").strip().lower().endswith("_movies")]
+                    blank_comparison_source = [row for row in active_comparison_rows if str(row.get("state") or "").strip().lower().endswith("_blank")]
+                    movie_comparison_source = [row for row in active_comparison_rows if str(row.get("state") or "").strip().lower().endswith("_movies")]
+                else:
+                    blank_source = _load_preset_csv_rows("blank_state_comparisons", "state_activity_by_experiment.csv")
+                    movie_source = _load_preset_csv_rows("movies_state_comparisons", "state_activity_by_experiment.csv")
+                    blank_comparison_source = _load_preset_csv_rows("blank_state_comparisons", "state_comparisons_movie.csv")
+                    movie_comparison_source = _load_preset_csv_rows("movies_state_comparisons", "state_comparisons_movie.csv")
+                blank_preset_activity_rows = _assign_visual_response_cohorts(blank_source, rows)
+                movie_preset_activity_rows = _assign_visual_response_cohorts(movie_source, rows)
+                blank_preset_comparison_rows = _assign_visual_response_cohorts(blank_comparison_source, rows)
+                movie_preset_comparison_rows = _assign_visual_response_cohorts(movie_comparison_source, rows)
 
                 def _debug_preset_loaded(preset_name: str, csv_name: str, preset_rows: Sequence[Mapping[str, Any]]) -> None:
                     state_keys = list(dict.fromkeys(canonical_state_label(row.get("state") or row.get("state_label") or row.get("state_display") or "") for row in preset_rows if canonical_state_label(row.get("state") or row.get("state_label") or row.get("state_display") or "")))
@@ -17204,7 +17292,9 @@ def write_poster_ready_figures(
                 if not preset_compartments:
                     preset_compartments = {entity_key}
                 if entity_key == "dendrite":
-                    preset_compartments.update({"dendrite", "basal_dendrite", "apical_dendrite"})
+                    preset_compartments.update({"dendrite", "apical_dendrite"})
+                    if not is_multi_dendrites:
+                        preset_compartments.add("basal_dendrite")
                 if rows:
                     if entity_key == "dendrite":
                         for compartment in visual_compartments:
@@ -17240,10 +17330,16 @@ def write_poster_ready_figures(
                     dendrite_summary_state_values = _dendrite_visual_summary_state_values(metric_key)
                     if dendrite_summary_state_values.get("responsive") or dendrite_summary_state_values.get("nonresponsive"):
                         state_values = dendrite_summary_state_values
+                    if is_multi_dendrites:
+                        state_values = {
+                            cohort: {state: values for state, values in cohort_values.items() if str(state).startswith("apical_")}
+                            for cohort, cohort_values in state_values.items()
+                        }
                 if state_values.get("responsive") or state_values.get("nonresponsive"):
                     dendrite_state_order = poster_state_order
                     if entity_key == "dendrite":
-                        dendrite_state_order = [f"basal_{state}" for state in poster_state_order] + [f"apical_{state}" for state in poster_state_order]
+                        prefixes = ("apical",) if is_multi_dendrites else ("basal", "apical")
+                        dendrite_state_order = [f"{prefix}_{state}" for prefix in prefixes for state in poster_state_order]
                     mixed_path = write_state_mixed_model_poster_figure(
                         output_dir=mixed_dir,
                         entity_label=entity_key,
@@ -17258,6 +17354,7 @@ def write_poster_ready_figures(
                         title="Quiet blank vs sleep states",
                         preferred_response_keys=(("mean_dendrite_activity", "mean") if entity_key == "dendrite" else ("mean_spine_activity_per_dendrite", "mean", "mean_dendrite_activity")),
                         mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+                        compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
                     )
                     if mixed_path:
                         written.append(report_relative_path(Path(mixed_path), output_dir))
@@ -17270,7 +17367,8 @@ def write_poster_ready_figures(
                     if frequency_state_values.get("responsive") or frequency_state_values.get("nonresponsive"):
                         frequency_state_order = poster_state_order
                         if entity_key == "dendrite":
-                            frequency_state_order = [f"basal_{state}" for state in poster_state_order] + [f"apical_{state}" for state in poster_state_order]
+                            prefixes = ("apical",) if is_multi_dendrites else ("basal", "apical")
+                            frequency_state_order = [f"{prefix}_{state}" for prefix in prefixes for state in poster_state_order]
                         frequency_path = write_state_mixed_model_poster_figure(
                             output_dir=mixed_dir,
                             entity_label=entity_key,
@@ -17286,9 +17384,20 @@ def write_poster_ready_figures(
                             preferred_response_keys=(("dendrite_event_frequency_per_min", "event_frequency_per_min") if entity_key == "dendrite" else ("spine_event_frequency_per_min", "event_frequency_per_min")),
                             mixed_model_contrast_p_source=mixed_model_contrast_p_source,
                             response_label="Calcium event frequency (per min)",
+                            compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
                         )
                         if frequency_path:
                             written.append(report_relative_path(Path(frequency_path), output_dir))
+                        combined_state_values = {
+                            cohort: ({
+                                str(state).split("_", 1)[1] if is_multi_dendrites and str(state).startswith("apical_") else str(state): values
+                                for state, values in cohort_values.items()
+                            })
+                            for cohort, cohort_values in (
+                                {"responsive": state_values.get("responsive", {}), "nonresponsive": state_values.get("nonresponsive", {})}.items()
+                            )
+                        }
+                        combined_state_order = list(poster_state_order) if is_multi_dendrites and entity_key == "dendrite" else list(dendrite_state_order)
                         combined_path = write_combined_state_mixed_model_poster_figure(
                             output_dir=mixed_dir,
                             entity_label=entity_key,
@@ -17300,7 +17409,23 @@ def write_poster_ready_figures(
                                 "responsive": responsive_mixed,
                                 "nonresponsive": nonresponsive_mixed,
                             },
-                            state_order=poster_state_order,
+                            state_order=combined_state_order,
+                            dff_state_values=combined_state_values,
+                            frequency_state_values=({
+                                cohort: ({
+                                    str(state).split("_", 1)[1] if is_multi_dendrites and str(state).startswith("apical_") else str(state): values
+                                    for state, values in cohort_values.items()
+                                })
+                                for cohort, cohort_values in frequency_state_values.items()
+                            }),
+                            dff_state_sample_sizes={
+                                cohort: {state: len(values) for state, values in state_values.get(cohort, {}).items()}
+                                for cohort in ("responsive", "nonresponsive")
+                            },
+                            frequency_state_sample_sizes={
+                                cohort: {state: len(values) for state, values in frequency_state_values.get(cohort, {}).items()}
+                                for cohort in ("responsive", "nonresponsive")
+                            },
                             output_stem=f"{entity_key}_state_mixed_model_side_by_side_poster_ready",
                             mixed_model_contrast_p_source=mixed_model_contrast_p_source,
                             dff_preferred_response_keys=("mean_dendrite_activity", "mean") if entity_key == "dendrite" else ("mean_spine_activity_per_dendrite", "mean", "mean_dendrite_activity"),
@@ -17385,6 +17510,7 @@ def write_poster_ready_figures(
                         nonresponsive_compartment_significant_states=sorted(nonresponsive_compartment_significant_states),
                         output_stem=f"{entity_key}_blank_movie_states_poster_ready",
                         title="Blank vs movie states",
+                        compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
                     )
                     print(f"[poster-debug] wrote blank/movie plot for {entity_key}: {state_path if state_path else None}", file=sys.stderr)
                     if state_path:
@@ -17411,9 +17537,45 @@ def write_poster_ready_figures(
                         movie_state_order=movie_state_order,
                         output_stem=f"{entity_key}_frequency_blank_movie_states_poster_ready",
                         title="Blank vs movie calcium frequency",
+                        compartments=("apical",) if is_multi_dendrites and entity_key == "dendrite" else None,
                     )
                     if frequency_state_path:
                         written.append(report_relative_path(Path(frequency_state_path), output_dir))
+    # Correlation is a descriptive poster family and remains useful even when
+    # mixed-model inference is unavailable.
+    correlation_rows = results.get("correlations", [])
+    if not isinstance(correlation_rows, Sequence) or not correlation_rows:
+        correlation_rows = _load_preset_csv_rows(preset_name, "correlations.csv")
+    if isinstance(correlation_rows, Sequence) and correlation_rows:
+        correlation_path = write_correlation_poster_figure(
+            output_dir=poster_output_dir / "correlation",
+            entity_label="dendrite",
+            correlation_rows=correlation_rows,
+            comparison_rows=results.get("state_comparisons", []),
+            output_stem="dendrite_correlation_summary_poster_ready",
+        )
+        if correlation_path:
+            written.append(report_relative_path(Path(correlation_path), output_dir))
+
+    # Persist a per-preset inventory so poster-only reruns are auditable.
+    poster_files = sorted(
+        str(path.relative_to(poster_output_dir))
+        for path in poster_output_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".svg", ".png", ".pdf"}
+    )
+    poster_manifest = build_figure_completeness_report(
+        poster_output_dir,
+        poster_files,
+        expected_families=("state", "mixed_model", "visual_response", "correlation"),
+    )
+    poster_manifest.update({
+        "pipeline": str(poster_run_params.get("pipeline_name") or poster_run_params.get("analysis_name") or results.get("pipeline") or results.get("analysis_name") or ""),
+        "comparison_preset_name": preset_name,
+        "state_order": list(poster_state_order),
+        "data_mode": str(results.get("analysis_mode") or results.get("run_parameters", {}).get("analysis_mode") or ""),
+    })
+    (poster_output_dir / "poster_ready_manifest.json").write_text(json.dumps(poster_manifest, indent=2, sort_keys=True))
+    written.append(report_relative_path(poster_output_dir / "poster_ready_manifest.json", output_dir))
     return written
 
 def load_or_build_cache(
@@ -17427,6 +17589,7 @@ def load_or_build_cache(
     cache_path: Path,
     rebuild: bool,
     validate_existing_cache: bool = True,
+    all_rois_as_dendrites: bool = False,
 ) -> Dict[str, Any]:
     # Reuse the saved cache when the requested experiment set and source files have not changed.
     requested_config = {
@@ -17437,6 +17600,7 @@ def load_or_build_cache(
         "apical_expids": sorted(set(apical_expids)),
         "channel": channel,
         "explicit_locomotion_threshold": explicit_locomotion_threshold,
+        "all_rois_as_dendrites": bool(all_rois_as_dendrites),
     }
     requested_hash = stable_hash(requested_config)
     existing: Optional[Dict[str, Any]] = None
@@ -17517,6 +17681,7 @@ def load_or_build_cache(
                     basal_expids=basal_expids,
                     apical_expids=apical_expids,
                     explicit_locomotion_threshold=explicit_locomotion_threshold,
+                    all_rois_as_dendrites=all_rois_as_dendrites,
                 )
             except FileNotFoundError as exc:
                 alert = f"[ALERT] Skipping {exp_id}: {exc}"
@@ -18764,6 +18929,7 @@ def main(
                 cache_path=cache_path,
                 rebuild=source_cache_rebuild,
                 validate_existing_cache=source_cache_validate,
+                all_rois_as_dendrites=bool(config.get("all_rois_as_dendrites", False)),
             )
     if config.get("demo_truth"):
         source_cache["demo_truth"] = config["demo_truth"]
@@ -18905,6 +19071,7 @@ def main(
         "family_plan": dict(config.get("family_plan") or {}),
         "shuffle_n": int(shuffle_n),
         "comparison_preset_name": str(config.get("comparison_preset_name") or "default"),
+        "pipeline_name": pipeline_name,
         "comparison_leaf": list(config.get("comparison_leaf") or []) if config.get("comparison_leaf") else None,
         **visual_response_cohort_metadata,
         "dendrite_visual_response_classifier_type": "dendrite",

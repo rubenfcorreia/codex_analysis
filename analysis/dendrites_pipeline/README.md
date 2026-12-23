@@ -117,9 +117,11 @@ Use the separate reproducible demo platform documented in [analysis/demo_pipelin
 The CLI supports `--plot-profile full` (default), `analysis_only`, and `poster_only`.
 
 `poster_only` is an analysis profile, not only a plotting switch. When no explicit
-`analysis_families` list is supplied, it selects the poster dependency closure
-(`state`, `mixed_model`, and `spine_coactivity`) and records the selected and
-omitted families in the run manifest. A full run keeps all enabled families from
+`analysis_families` list is supplied, it selects the complete poster dependency
+closure (state, mixed model, day-normalized, correlation, applicable
+basal/apical or matrix-similarity, and spine-coactivity families) and records
+the selected and omitted families in the run manifest. Multi-dendrites uses
+apical-only poster panels and does not enable spine-coactivity by default. A full run keeps all enabled families from
 `analysis_families.json`; an explicit `analysis_families` list overrides that
 default, and an explicit empty list disables family-dependent analysis.
 

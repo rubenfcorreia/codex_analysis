@@ -9,15 +9,13 @@ from analysis.compartment_common import filter_comparison_presets, read_csv_rows
 from analysis.shared.result_manifest import load_manifest, manifest_artifact_path, manifest_path
 
 POSTER_REQUIRED_COMPARISON_PRESETS: Tuple[str, ...] = (
-    'blank_state_comparisons',
-    'movies_state_comparisons',
-    'all_states',
+    'quiet_blank_movies_sleep_states',
+    'nrem_substates_vs_sleep',
 )
 
 POSTER_REFERENCE_COMPARISON_PRESETS: Tuple[str, ...] = (
-    'all_states',
-    'movies_state_comparisons',
-    'blank_state_comparisons',
+    'quiet_blank_movies_sleep_states',
+    'nrem_substates_vs_sleep',
 )
 
 
@@ -52,7 +50,12 @@ def build_comparison_preset_batch_plan(
     required_names_set = {str(name).strip() for name in poster_required_names if str(name).strip()}
 
     if poster_ready_only:
-        selected_presets = [preset for preset in available_presets if preset[0] in required_names_set]
+        # An explicit preset selection is the requested poster scope. The
+        # required blank/movie/all-state batch is only the default poster run.
+        if selected_names is not None:
+            selected_presets = filter_comparison_presets(available_presets, selected_names)
+        else:
+            selected_presets = [preset for preset in available_presets if preset[0] in required_names_set]
     else:
         selected_presets = list(selected_presets)
         # An explicit selection is a deliberate runtime scope. Poster-required

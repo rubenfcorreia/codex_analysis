@@ -429,12 +429,15 @@ def _pick_exemplar_rows(rows: Sequence[Mapping[str, Any]]) -> tuple[Optional[dic
 
 def _visual_response_entity_id(row: Mapping[str, Any]) -> str:
     compartment = str(row.get("compartment") or "").strip().lower()
-    if compartment == "soma":
+    classifier = str(row.get("classifier_type") or "").strip().lower()
+    if classifier == "dendrite" or compartment in {"dendrite", "basal", "apical", "basal_dendrite", "apical_dendrite"}:
+        value = row.get("global_dendrite_id")
+    elif compartment == "soma":
         value = row.get("global_soma_id")
     elif compartment == "bouton":
         value = row.get("global_bouton_id")
     else:
-        value = row.get("global_soma_id") or row.get("global_bouton_id")
+        value = row.get("global_soma_id") or row.get("global_bouton_id") or row.get("global_dendrite_id")
     return str(value).strip() if value is not None else ""
 
 
@@ -773,11 +776,33 @@ def _boxplot(
 def _forest_panel(ax: plt.Axes, rows: Sequence[Mapping[str, Any]], *, title: str, ylabel: str = "Estimate (95% CI)", p_value_key: str = "p_value", show_legend: bool = False, color_fn: Any = None) -> None:
     rows = [dict(row) for row in rows if isinstance(row, Mapping)]
     if not rows:
-        ax.set_axis_off()
+        ax.text(
+            0.5, 0.5,
+            "Mixed-model forest unavailable\\n(insufficient day-level replicates)",
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            fontsize=FIGURE_NOTE_FS,
+            color="#666666",
+        )
+        ax.set_title(title, fontsize=FIGURE_TITLE_FS, pad=4)
+        ax.set_xticks([])
+        ax.set_yticks([])
         return
     ordered = [row for row in rows if row.get("term") is not None or row.get("contrast_name") is not None or row.get("state_a") is not None or row.get("state_b") is not None or row.get("state") is not None]
     if not ordered:
-        ax.set_axis_off()
+        ax.text(
+            0.5, 0.5,
+            "Mixed-model forest unavailable\\n(no estimable terms)",
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            fontsize=FIGURE_NOTE_FS,
+            color="#666666",
+        )
+        ax.set_title(title, fontsize=FIGURE_TITLE_FS, pad=4)
+        ax.set_xticks([])
+        ax.set_yticks([])
         return
     y_positions = np.arange(len(ordered))[::-1]
     estimates = []
@@ -1279,7 +1304,7 @@ def write_correlation_poster_figure(
     rows = [dict(row) for row in correlation_rows if isinstance(row, Mapping)]
     if not rows:
         return None
-    state_values = _state_value_map_from_rows(rows, value_key=("mean_corr", "corr", "mean"))
+    state_values = _state_value_map_from_rows(rows, value_key=("mean_corr", "corr", "r", "mean"))
     if not state_values:
         return None
     state_order = [state for state in ["quiet_awake_blank", "quiet_awake_movies", "quiet_awake", "nrem", "rem", "nrem_blank", "rem_blank", "nrem_movies", "rem_movies"] if state in state_values]
@@ -1324,7 +1349,7 @@ def _write_blank_movie_and_correlation_panel(
     if not rows:
         ax.set_axis_off()
         return False
-    state_values = _state_value_map_from_rows(rows, value_key=("mean_corr", "corr", "mean"))
+    state_values = _state_value_map_from_rows(rows, value_key=("mean_corr", "corr", "r", "mean"))
     if not state_values:
         ax.set_axis_off()
         return False
@@ -1626,7 +1651,7 @@ def write_blank_movie_and_correlation_poster_figure(
 
     corr_rows = [dict(row) for row in (correlation_rows or []) if isinstance(row, Mapping)]
     if corr_rows:
-        corr_state_values = _state_value_map_from_rows(corr_rows, value_key=("mean_corr", "corr", "mean"))
+        corr_state_values = _state_value_map_from_rows(corr_rows, value_key=("mean_corr", "corr", "r", "mean"))
         if corr_state_values:
             corr_state_order = [state for state in ["quiet_awake_blank", "nrem_blank", "quiet_awake_movies", "nrem_movies", "quiet_awake", "nrem"] if state in corr_state_values]
             corr_extras = sorted(state for state in corr_state_values.keys() if state not in corr_state_order)
@@ -1877,6 +1902,7 @@ def write_state_mixed_model_poster_figure(
     responsive_state_sample_sizes: Mapping[str, int] | None = None,
     nonresponsive_state_sample_sizes: Mapping[str, int] | None = None,
     response_label: str = 'Mean response',
+    compartments: Sequence[str] | None = None,
 ) -> Optional[str]:
     if plt is None:
         return None
@@ -1918,6 +1944,7 @@ def write_state_mixed_model_poster_figure(
             ("basal", basal_state_map, "#4C72B0", -0.18),
             ("apical", apical_state_map, "#DD8452", 0.18),
         ]
+        compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
         for compartment, summary_map, color, offset in compartment_specs:
             positions: list[float] = []
             data: list[np.ndarray] = []
@@ -1974,6 +2001,7 @@ def write_state_mixed_model_poster_figure(
             Line2D([0], [0], color="#4C72B0", marker="s", linestyle="", markersize=8, label="Basal"),
             Line2D([0], [0], color="#DD8452", marker="s", linestyle="", markersize=8, label="Apical"),
         ]
+        legend_handles = [handle for handle in legend_handles if handle.get_label().lower() in requested_compartments]
         ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
         ax.text(0.02, 0.98, cohort_label, transform=ax.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
 
@@ -1984,6 +2012,7 @@ def write_state_mixed_model_poster_figure(
         return None
 
     dendrite_prefixed = any(str(state).startswith(("basal_", "apical_")) for state in state_order) or any(str(k).startswith(("basal_", "apical_")) for k in resp) or any(str(k).startswith(("basal_", "apical_")) for k in nonresp)
+    requested_compartments = tuple(str(value).strip().lower() for value in (compartments or ("basal", "apical")) if str(value).strip().lower() in {"basal", "apical"}) or ("basal", "apical")
     forest_color_fn: Any = None
     if dendrite_prefixed:
         def _dendrite_forest_color(row: Mapping[str, Any], label: str, kind: str) -> str:
@@ -2148,63 +2177,75 @@ def write_combined_state_mixed_model_poster_figure(
     dff_mixed_model_rows: Mapping[str, Any] | Sequence[Mapping[str, Any]] | Any,
     frequency_mixed_model_rows: Mapping[str, Any] | Sequence[Mapping[str, Any]] | Any,
     state_order: Sequence[str],
+    dff_state_values: Mapping[str, Mapping[str, Sequence[float]]] | None = None,
+    frequency_state_values: Mapping[str, Mapping[str, Sequence[float]]] | None = None,
+    dff_state_sample_sizes: Mapping[str, Mapping[str, int]] | None = None,
+    frequency_state_sample_sizes: Mapping[str, Mapping[str, int]] | None = None,
     output_stem: Optional[str] = None,
     mixed_model_contrast_p_source: str = "classical",
     title: str = "Df/F and event frequency mixed models",
     dff_preferred_response_keys: Sequence[str] | None = None,
     frequency_preferred_response_keys: Sequence[str] | None = None,
 ) -> Optional[str]:
-    '''Write the side-by-side Df/F and frequency forest-plot poster figure.'''
+    """Write descriptive boxplots above side-by-side dF/F/frequency forests."""
     if plt is None:
         return None
 
-    def _rows_by_cohort(value: Any) -> dict[str, list[dict[str, Any]]]:
+    def _rows_by_cohort(value: Any, preferred: Sequence[str] | None) -> dict[str, list[dict[str, Any]]]:
         if isinstance(value, Mapping) and ("responsive" in value or "nonresponsive" in value):
-            result: dict[str, list[dict[str, Any]]] = {}
-            for cohort in ("responsive", "nonresponsive"):
-                branch = value.get(cohort)
-                if isinstance(branch, Mapping):
-                    result[cohort] = filter_mixed_model_terms_to_states(
-                        _select_mixed_model_rows(branch, preferred_response_keys=dff_preferred_response_keys), state_order
-                    )
-            return result
-        rows = filter_mixed_model_terms_to_states(_select_mixed_model_rows(value, preferred_response_keys=dff_preferred_response_keys), state_order)
+            return {
+                cohort: filter_mixed_model_terms_to_states(
+                    _select_mixed_model_rows(value.get(cohort), preferred_response_keys=preferred), state_order
+                )
+                for cohort in ("responsive", "nonresponsive")
+                if isinstance(value.get(cohort), Mapping)
+            }
+        rows = filter_mixed_model_terms_to_states(_select_mixed_model_rows(value, preferred_response_keys=preferred), state_order)
         return {"responsive": rows, "nonresponsive": rows}
 
-    dff_rows = _rows_by_cohort(dff_mixed_model_rows)
-    original_dff_keys = dff_preferred_response_keys
-    dff_preferred_response_keys = frequency_preferred_response_keys
-    frequency_rows = _rows_by_cohort(frequency_mixed_model_rows)
-    dff_preferred_response_keys = original_dff_keys
+    dff_rows = _rows_by_cohort(dff_mixed_model_rows, dff_preferred_response_keys)
+    frequency_rows = _rows_by_cohort(frequency_mixed_model_rows, frequency_preferred_response_keys)
     out_dir = _ensure_dir(Path(output_dir))
     stem = output_stem or f"{entity_label}_state_mixed_model_side_by_side_poster_ready"
     p_source = _normalize_mixed_model_contrast_p_source(mixed_model_contrast_p_source)
     p_source_label = "shuffle p" if p_source == "shuffle" else "classical p"
-    fig, axes = plt.subplots(
-        1, 2,
-        figsize=(cm_to_inch(28.0), cm_to_inch(MIXED_MODEL_HEIGHT_CM)),
-        squeeze=False,
-    )
-    panel_specs = (
-        (axes[0, 0], dff_rows, "Df/F", "Mean response"),
-        (axes[0, 1], frequency_rows, "Frequency", "Calcium event frequency (per min)"),
-    )
-    for ax, rows_by_cohort, metric_label, ylabel in panel_specs:
+    fig = plt.figure(figsize=(cm_to_inch(28.0), cm_to_inch(14.5)), constrained_layout=False)
+    outer = fig.add_gridspec(2, 2, left=0.07, right=0.985, top=0.91, bottom=0.08, wspace=0.22, hspace=0.34, height_ratios=(1.0, 1.15))
+
+    def _values(values: Mapping[str, Mapping[str, Sequence[float]]] | None, cohort: str) -> Mapping[str, Sequence[float]]:
+        branch = values.get(cohort) if isinstance(values, Mapping) else None
+        return branch if isinstance(branch, Mapping) else {}
+
+    def _sizes(sizes: Mapping[str, Mapping[str, int]] | None, cohort: str) -> Mapping[str, int] | None:
+        branch = sizes.get(cohort) if isinstance(sizes, Mapping) else None
+        return branch if isinstance(branch, Mapping) else None
+
+    for column, (metric_label, rows_by_cohort, values, sizes, ylabel) in enumerate((
+        ("dF/F", dff_rows, dff_state_values, dff_state_sample_sizes, "Mean response"),
+        ("Frequency", frequency_rows, frequency_state_values, frequency_state_sample_sizes, "Calcium event frequency (per min)"),
+    )):
+        combined_values: dict[str, list[float]] = {}
+        for cohort in ("responsive", "nonresponsive"):
+            for state, series in _values(values, cohort).items():
+                for value in series:
+                    try:
+                        value_f = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if np.isfinite(value_f):
+                        combined_values.setdefault(str(state), []).append(value_f)
+        combined_sizes: dict[str, int] = {}
+        for cohort in ("responsive", "nonresponsive"):
+            for state, count in (_sizes(sizes, cohort) or {}).items():
+                combined_sizes[str(state)] = combined_sizes.get(str(state), 0) + int(count)
+        box_ax = fig.add_subplot(outer[0, column])
+        _boxplot(box_ax, combined_values, state_order, title=f"{metric_label} distributions", ylabel=ylabel, sample_sizes=combined_sizes or None, horizontal=True)
+        forest_ax = fig.add_subplot(outer[1, column])
         rows = list(rows_by_cohort.get("responsive", [])) + list(rows_by_cohort.get("nonresponsive", []))
-        if not rows:
-            ax.text(0.5, 0.5, "No valid mixed-model fit", ha="center", va="center", fontsize=FIGURE_NOTE_FS)
-            ax.set_axis_off()
-            continue
-        _forest_panel(
-            ax,
-            rows,
-            title=f"{metric_label} ({p_source_label})",
-            ylabel="Estimate (95% CI)",
-            show_legend=True,
-        )
-        ax.text(0.98, 0.02, ylabel, transform=ax.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
+        _forest_panel(forest_ax, rows, title=f"{metric_label} mixed model ({p_source_label})", ylabel="Estimate (95% CI)", show_legend=True)
+        forest_ax.text(0.98, 0.02, ylabel, transform=forest_ax.transAxes, ha="right", va="bottom", fontsize=FIGURE_NOTE_FS, color="#444444")
     fig.suptitle(f"{entity_label.capitalize()} {title}", fontsize=FIGURE_TITLE_FS, y=0.985)
-    fig.tight_layout(rect=(0.02, 0.03, 0.98, 0.94))
+    fig.subplots_adjust(left=0.07, right=0.985, top=0.91, bottom=0.08, wspace=0.22, hspace=0.34)
     return _write_figure(fig, out_dir / f"{stem}.svg")
 
 def write_paired_state_summary_figure(
@@ -2298,6 +2339,7 @@ def write_blank_movie_state_boxplot_figure(
     nonresponsive_compartment_significant_states: Sequence[str] | None = None,
     output_stem: Optional[str] = None,
     title: str = "Blank vs movie states",
+    compartments: Sequence[str] | None = None,
 ) -> Optional[str]:
     if plt is None:
         return None
@@ -2321,6 +2363,7 @@ def write_blank_movie_state_boxplot_figure(
     movie_state_order = list(dict.fromkeys([str(state) for state in movie_state_order] + [str(state) for state in responsive_movie_values.keys()] + [str(state) for state in nonresponsive_movie_values.keys()]))
     print(f"[poster] {entity_label} blank/movie source states: blank={blank_state_order}; movie={movie_state_order}", file=sys.stderr)
     dendrite_grouped = str(entity_label).strip().lower() == "dendrite" or any(str(key).startswith(("basal_", "apical_")) for key in list(responsive_blank_values) + list(responsive_movie_values) + list(nonresponsive_blank_values) + list(nonresponsive_movie_values))
+    requested_compartments = tuple(str(value).strip().lower() for value in (compartments or ("basal", "apical")) if str(value).strip().lower() in {"basal", "apical"}) or ("basal", "apical")
 
     def _split_compartment_values(values: Mapping[str, Sequence[float]]) -> tuple[dict[str, Sequence[float]], dict[str, Sequence[float]], dict[str, Sequence[float]]]:
         basal: dict[str, Sequence[float]] = {}
@@ -2375,7 +2418,9 @@ def write_blank_movie_state_boxplot_figure(
         basal_state_map = {state: _finite_array(basal_values.get(state, [])) for state in state_order}
         apical_state_map = {state: _finite_array(apical_values.get(state, [])) for state in state_order}
         all_data: list[np.ndarray] = []
-        for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)):
+        compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)]
+        compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
+        for compartment, summary_map, color, offset in compartment_specs:
             positions: list[float] = []
             data: list[np.ndarray] = []
             for idx, state in enumerate(state_order, start=1):
@@ -2419,7 +2464,9 @@ def write_blank_movie_state_boxplot_figure(
                 x = bracket_x + level * bracket_step
                 ax.plot([x, x + bracket_dx, x + bracket_dx, x], [y_low, y_low, y_high, y_high], color="#444444", linewidth=1.0, clip_on=False, zorder=5)
                 ax.text(x + bracket_dx * 0.5, y_high + 0.06, "*", ha="center", va="bottom", fontsize=FIGURE_NOTE_FS + 2, color="#8b0000", fontweight="bold", clip_on=False)
-            for compartment, summary_map, color, offset in (("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)):
+            compartment_specs = [("basal", basal_state_map, BOX_COLORS.get("basal", "#4C72B0"), -0.18), ("apical", apical_state_map, BOX_COLORS.get("apical", "#DD8452"), 0.18)]
+            compartment_specs = [spec for spec in compartment_specs if spec[0] in requested_compartments]
+            for compartment, summary_map, color, offset in compartment_specs:
                 sample_map = sample_sizes_basal if compartment == "basal" else sample_sizes_apical
                 for idx, state in enumerate(state_order, start=1):
                     arr = summary_map.get(state, np.asarray([], dtype=float))
@@ -2436,6 +2483,7 @@ def write_blank_movie_state_boxplot_figure(
             Line2D([0], [0], color=BOX_COLORS.get("basal", "#4C72B0"), marker="s", linestyle="", markersize=8, label="Basal"),
             Line2D([0], [0], color=BOX_COLORS.get("apical", "#DD8452"), marker="s", linestyle="", markersize=8, label="Apical"),
         ]
+        legend_handles = [handle for handle in legend_handles if handle.get_label().lower() in requested_compartments]
         ax.legend(handles=legend_handles, loc="upper right", frameon=False, fontsize=FIGURE_LEGEND_FS)
         ax.text(0.02, 0.98, cohort_label, transform=ax.transAxes, ha="left", va="top", fontsize=FIGURE_NOTE_FS, color="#444444")
 
