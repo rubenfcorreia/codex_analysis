@@ -2236,9 +2236,14 @@ def write_combined_state_mixed_model_poster_figure(
         len(tuple(compartments or ())) == 1
         and str(tuple(compartments)[0]).strip().lower() == "apical"
     ) or (has_apical_values and not has_basal_values)
+    if single_apical_compartment:
+        # The combined figure has one row per biological state, not one row
+        # per compartment. Collapse any prefixed state order supplied by older
+        # cached results and keep the first occurrence in preset order.
+        displayed_state_order = list(dict.fromkeys(_state_compare_key(state) for state in displayed_state_order))
     model_state_order = (
         [f"apical_{state}" for state in displayed_state_order]
-        if single_apical_compartment and not any(state.startswith(("apical_", "basal_")) for state in displayed_state_order)
+        if single_apical_compartment
         else list(displayed_state_order)
     )
 
@@ -2281,7 +2286,17 @@ def write_combined_state_mixed_model_poster_figure(
 
     def _values(values: Mapping[str, Mapping[str, Sequence[float]]] | None, cohort: str) -> Mapping[str, Sequence[float]]:
         branch = values.get(cohort) if isinstance(values, Mapping) else None
-        return branch if isinstance(branch, Mapping) else {}
+        if not isinstance(branch, Mapping):
+            return {}
+        if not single_apical_compartment:
+            return branch
+        normalized: dict[str, list[float]] = {}
+        for state, series in branch.items():
+            state_text = str(state)
+            if state_text.lower().startswith("basal_"):
+                continue
+            normalized.setdefault(_state_compare_key(state_text), []).extend(series)
+        return normalized
 
     def _sizes(sizes: Mapping[str, Mapping[str, int]] | None, cohort: str) -> Mapping[str, int] | None:
         branch = sizes.get(cohort) if isinstance(sizes, Mapping) else None

@@ -107,3 +107,36 @@ def test_frequency_mixed_model_can_suppress_forest_legend(tmp_path: Path):
     svg = Path(output).read_text()
     assert "estimate" not in svg
     assert "p &lt; 0.05" not in svg
+
+
+def test_combined_multi_dendrites_collapses_prefixed_cached_state_order(tmp_path: Path):
+    state_order = [
+        "basal_quiet_awake_blank",
+        "basal_nrem",
+        "basal_rem",
+        "apical_quiet_awake_blank",
+        "apical_nrem",
+        "apical_rem",
+    ]
+    values = {
+        "responsive": {state: [1.0, 1.2] for state in state_order},
+        "nonresponsive": {state: [0.5, 0.7] for state in state_order},
+    }
+    path = write_combined_state_mixed_model_poster_figure(
+        output_dir=tmp_path,
+        entity_label="dendrite",
+        dff_mixed_model_rows={"responsive": {}, "nonresponsive": {}},
+        frequency_mixed_model_rows={"responsive": {}, "nonresponsive": {}},
+        state_order=state_order,
+        dff_state_values=values,
+        frequency_state_values=values,
+        compartments=("apical",),
+        output_stem="collapsed",
+    )
+    assert path is not None
+    svg = Path(path).read_text()
+    assert svg.count("Quiet Awake Blank") == 2
+    assert svg.count("NREM") == 2
+    assert svg.count(">REM</text>") == 2
+    assert "Basal" not in svg
+    assert "Apical" not in svg

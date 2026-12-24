@@ -59,6 +59,7 @@ from analysis.shared.pipeline_logging import (
 )
 from analysis.shared.result_layout import resolve_result_layout
 from analysis.shared.figure_paths import poster_ready_root
+from analysis.shared.figure_completeness import build_figure_completeness_report
 from analysis.shared.state_utils import cohort_display_color, compartment_display_color, resolve_repo_path, state_display_color
 from analysis.shared.observation import observation_compartment
 from analysis.shared.cache_context import PipelineCacheContext
