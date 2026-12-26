@@ -13,6 +13,17 @@ from analysis.shared.state_utils import canonical_state_label
 
 MIXED_MODEL_PREFLIGHT_SCHEMA_VERSION = 1
 MIXED_MODEL_CONDITION_WARNING = 1.0e10
+MIXED_MODEL_BASELINE_POLICY_VERSION = 1
+MIXED_MODEL_BASELINE_PRIORITY = ("quiet_awake_blank", "quiet_awake_movies", "quiet_awake")
+
+
+def order_mixed_model_states(states: Sequence[str]) -> List[str]:
+    """Return states with the preferred quiet-awake reference first."""
+    ordered = list(dict.fromkeys(str(state) for state in states if str(state).strip()))
+    for preferred in MIXED_MODEL_BASELINE_PRIORITY:
+        if preferred in ordered:
+            return [preferred] + [state for state in ordered if state != preferred]
+    return ordered
 
 
 def _mixed_model_preflight(frame, formula, contrast_specs, state_levels, vc_formula, *, group_key="animal_key", group_label="animal"):
@@ -126,6 +137,10 @@ def run_mixed_model_family(
     frame = pd.DataFrame(records)
     state_levels = [str(state) for state in (state_order or []) if str(state) in set(frame["state"])]
     state_levels += [state for state in sorted(frame["state"].unique()) if state not in state_levels]
+    state_levels = order_mixed_model_states(state_levels)
+    state_reference = state_levels[0] if state_levels else None
+    if state_reference is not None:
+        frame["state"] = pd.Categorical(frame["state"], categories=state_levels, ordered=True)
     formula_terms = ["C(state)"]
     if frame["visual_response_cohort"].nunique() > 1:
         formula_terms.append("C(visual_response_cohort)")
@@ -282,6 +297,8 @@ def run_mixed_model_family(
     tested_terms = list(summary_rows)
     design = {
         "state_levels": state_levels,
+        "state_reference": state_reference,
+        "baseline_policy_version": MIXED_MODEL_BASELINE_POLICY_VERSION,
         "formula": formula,
         "fixed_effect_names": fixed_effect_names,
         "inferential_status": "valid" if inferential_fit_ok else "invalid_fit",
@@ -303,6 +320,7 @@ def run_mixed_model_family(
         "include_visual_response": bool(frame["visual_response_cohort"].nunique() > 1),
         "visual_response_levels": sorted(str(value) for value in frame["visual_response_cohort"].unique()),
         "visual_response_reference": reference_cohort,
+        "baseline_policy_version": MIXED_MODEL_BASELINE_POLICY_VERSION,
     }
     fit_payload = {"converged": bool(inferential_fit_ok), "preflight_status": preflight.get("status", "eligible"), "fit_method": fit_method if fit is not None else "failed", "fallback_used": bool(fit is not None and "fallback" in fit_method), "singular_or_non_pd": bool(singular_or_non_pd), "warning_messages": warning_messages, "error": fit_error, "aic": float(fit.aic) if fit is not None and np.isfinite(fit.aic) else float("nan"), "bic": float(fit.bic) if fit is not None and np.isfinite(fit.bic) else float("nan")}
     return {"summary_rows": summary_rows, "state_summary_rows": state_summary_rows, "contrast_rows": contrast_rows, "design": design, "equation": formula, "tested_terms": tested_terms, "tested_contrasts": contrast_rows, "validation_rows": [], "p_value_source": effective_source, "p_value_source_requested": requested_source, "fit": fit_payload}
@@ -460,6 +478,7 @@ def _run_branch(
         "selection": {
             "compartment": compartment,
             "state_comparison_states": list(state_comparison_states),
+            "state_reference": order_mixed_model_states(state_comparison_states)[0] if order_mixed_model_states(state_comparison_states) else None,
             "visual_response_cohort": None,
         },
         "validation_rows": [],
@@ -513,9 +532,10 @@ def run_family(
 ) -> Dict[str, Any]:
     del basal_apical_states
     compartments = row_compartments(activity_rows, include_all=False) or ["all"]
-    state_order = [state for state in state_comparison_states if state]
+    state_order = order_mixed_model_states([state for state in state_comparison_states if state])
     if not state_order:
         state_order = sorted({str(row.get("state") or "") for row in activity_rows if row.get("state")})
+    state_order = order_mixed_model_states(state_order)
     results: Dict[str, Any] = {}
     for compartment in compartments:
         compartment_rows = _mixed_model_table_from_rows(activity_rows, None if compartment == "all" else compartment)
@@ -587,14 +607,15 @@ def run_split_family(
     alerts: List[str] = branch["alerts"]
     if not working_rows or not response_names:
         return finalize_mixed_model_branch(branch, has_input_rows=False)
-    state_order = [canonical_state_label(state) for state in state_comparison_states if canonical_state_label(state)]
+    state_order = order_mixed_model_states([canonical_state_label(state) for state in state_comparison_states if canonical_state_label(state)])
     if not state_order:
         state_order = [canonical_state_label(row.get("state")) for row in working_rows if canonical_state_label(row.get("state"))]
-    state_order = list(dict.fromkeys(state_order))
+    state_order = order_mixed_model_states(list(dict.fromkeys(state_order)))
     if not state_order:
         state_order = sorted({str(row.get("state") or "") for row in working_rows if row.get("state")})
     valid_state_order = [state for state in state_order if any(str(row.get("state")) == state for row in working_rows)]
     branch_state_order = valid_state_order or list(state_order)
+    branch["selection"]["state_reference"] = branch_state_order[0] if branch_state_order else None
 
     split_group_rank: Dict[str, float] = {}
     split_group_levels: List[str] = []
@@ -668,4 +689,10 @@ def run_split_family(
     return finalize_mixed_model_branch(branch, has_input_rows=bool(working_rows))
 
 
-__all__ = ["run_family", "run_split_family", "assess_mixed_model_branch", "finalize_mixed_model_branch"]
+__all__ = [
+    "run_family",
+    "run_split_family",
+    "assess_mixed_model_branch",
+    "finalize_mixed_model_branch",
+    "order_mixed_model_states",
+]

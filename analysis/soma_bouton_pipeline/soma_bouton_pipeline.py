@@ -3454,8 +3454,8 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                             "nonresponsive": nonresponsive_sample_sizes,
                         },
                         frequency_state_sample_sizes={
-                            "responsive": _state_sample_sizes_from_rows(responsive_rows, "event_frequency_per_min"),
-                            "nonresponsive": _state_sample_sizes_from_rows(nonresponsive_rows, "event_frequency_per_min"),
+                            "responsive": _state_sample_sizes_from_rows(responsive_rows),
+                            "nonresponsive": _state_sample_sizes_from_rows(nonresponsive_rows),
                         },
                         output_stem=f"{compartment}_state_mixed_model_side_by_side_poster_ready",
                         mixed_model_contrast_p_source=str(config.get("mixed_model_contrast_p_source") or "classical"),

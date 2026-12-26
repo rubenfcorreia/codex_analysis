@@ -37,6 +37,7 @@ from analysis.shared.analysis_families.correlation import correlation_analysis_f
 from analysis.shared.analysis_families.matrix_similarity import shuffle_matrix_similarity as _canonical_matrix_similarity
 from analysis.shared.analysis_families.mixed_model import assess_mixed_model_branch
 from analysis.shared.analysis_families.mixed_model import run_mixed_model_family as _canonical_mixed_model_family
+from analysis.shared.analysis_families.mixed_model import order_mixed_model_states
 from analysis.shared.statistics import apply_bh_fdr_rows, resolve_inferential_p_value
 from analysis.compartment_common import normalize_comparison_presets
 from analysis.shared.comparison_preset_flow import POSTER_REQUIRED_COMPARISON_PRESETS, build_comparison_preset_batch_plan, load_comparison_preset_csv_rows
@@ -13897,9 +13898,8 @@ def build_mixed_model_design(
     state_levels = [state for state in ordered_states if any(canonical_state_label(row.get("state")) == state for row in working_rows)]
     if not state_levels:
         return None
-    if "quiet_awake_blank" in state_levels and state_levels[0] != "quiet_awake_blank":
-        state_levels = ["quiet_awake_blank"] + [state for state in state_levels if state != "quiet_awake_blank"]
-    state_reference = "quiet_awake_blank" if "quiet_awake_blank" in state_levels else ("quiet_awake" if "quiet_awake" in state_levels else state_levels[0])
+    state_levels = order_mixed_model_states(state_levels)
+    state_reference = state_levels[0]
     compartment_levels = ordered_compartment_levels([row.get("compartment") for row in working_rows])
     compartment_reference: Optional[str] = None
     include_compartment = len(compartment_levels) >= 2 and any(level in {"basal", "apical"} for level in compartment_levels)

@@ -100,6 +100,7 @@ Visual-response note: the main pipeline now treats dendrite and spine visual-res
   - any additional covariates carried by the design
 - The random-effects structure starts with an animal intercept and then tries richer structures with day/session and dendrite terms when the design supports them.
 - If `MixedLM` is unavailable or the fit fails, the result is explicitly marked as unavailable or fallback, with `converged=False`; it is not reported as a successfully converged mixed model and inferential mixed-model claims are suppressed.
+- Mixed-model state references use the first available state in this priority order: `quiet_awake_blank`, `quiet_awake_movies`, then `quiet_awake`. Custom state lists with none of these labels retain their first configured state as the reference, and the selected reference is stored in the model design metadata.
 - Fixed-effect rows in `mixed_model_summary_*.csv` and `mixed_model_selected_state_summary_*.csv` report the estimate, standard error, z score, and classical p-value.
 - Contrast rows in `mixed_model_contrasts.csv` and `mixed_model_contrasts_selected_state.csv` use model-derived Wald p-values and confidence intervals. They include fit method, convergence, warning/diagnostic status, inferential unit, and p-value source. When the coactivity mixed model is disabled, those contrast files are simply not written.
 
