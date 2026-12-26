@@ -1308,6 +1308,17 @@ def write_correlation_poster_figure(
     rows = [dict(row) for row in correlation_rows if isinstance(row, Mapping)]
     if not rows:
         return None
+    has_state_categories = any(
+        row.get("state") or row.get("state_label") or row.get("state_display")
+        for row in rows
+    )
+    if not has_state_categories:
+        # The dendrite correlation table is observation-level and is grouped
+        # by analysis family, not sleep state. Preserve that meaning explicitly
+        # instead of silently treating families as states.
+        rows = [dict(row, state=str(row.get("analysis") or "correlation")) for row in rows]
+        title = "Correlation family summaries"
+        comparison_rows = []
     state_values = _state_value_map_from_rows(rows, value_key=("mean_corr", "corr", "r", "mean"))
     if not state_values:
         return None

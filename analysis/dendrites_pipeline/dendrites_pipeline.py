@@ -17181,6 +17181,33 @@ def write_poster_ready_figures(
                     )
                     if mixed_path:
                         written.append(report_relative_path(Path(mixed_path), output_dir))
+                    frequency_metric_key = "dendrite_event_frequency_per_min" if entity_key == "dendrite" else "spine_event_frequency_per_min"
+                    frequency_state_values = _entity_state_values(entity_key, frequency_metric_key)
+                    if entity_key == "dendrite":
+                        frequency_summary_state_values = _dendrite_visual_summary_state_values(frequency_metric_key)
+                        if frequency_summary_state_values.get("responsive") or frequency_summary_state_values.get("nonresponsive"):
+                            frequency_state_values = frequency_summary_state_values
+                    if frequency_state_values.get("responsive") or frequency_state_values.get("nonresponsive"):
+                        frequency_state_order = poster_state_order
+                        if entity_key == "dendrite":
+                            prefixes = ("basal", "apical")
+                            frequency_state_order = [f"{prefix}_{state}" for prefix in prefixes for state in poster_state_order]
+                        frequency_path = write_state_mixed_model_poster_figure(
+                            output_dir=mixed_dir,
+                            entity_label=entity_key,
+                            responsive_state_values=frequency_state_values.get("responsive", {}),
+                            nonresponsive_state_values=frequency_state_values.get("nonresponsive", {}),
+                            mixed_model_rows={"responsive": responsive_mixed, "nonresponsive": nonresponsive_mixed},
+                            state_order=frequency_state_order,
+                            output_stem=f"{entity_key}_frequency_state_mixed_model_poster_ready",
+                            title="Quiet blank vs sleep states",
+                            preferred_response_keys=(("dendrite_event_frequency_per_min", "event_frequency_per_min") if entity_key == "dendrite" else ("spine_event_frequency_per_min", "event_frequency_per_min")),
+                            mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+                            response_label="Calcium event frequency (per min)",
+                            show_forest_legend=False,
+                        )
+                        if frequency_path:
+                            written.append(report_relative_path(Path(frequency_path), output_dir))
                 blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 movie_rows = [row for row in movie_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() == "responsive"]
                 non_blank_rows = [row for row in blank_preset_activity_rows if _poster_compartment_matches(row.get("compartment"), preset_compartments) and str(row.get("cohort") or "").strip().lower() != "responsive"]
@@ -17265,6 +17292,10 @@ def write_poster_ready_figures(
     # Correlation is a descriptive poster family and remains useful even when
     # mixed-model inference is unavailable.
     correlation_rows = results.get("correlations", [])
+    if not isinstance(correlation_rows, Sequence) or not correlation_rows:
+        # Poster-only readback may receive a compact cache without the full
+        # correlation payload, while the preset CSV is still available.
+        correlation_rows = _load_preset_csv_rows(preset_name, "correlations.csv")
     if isinstance(correlation_rows, Sequence) and correlation_rows:
         correlation_path = write_correlation_poster_figure(
             output_dir=poster_output_dir / "correlation",
@@ -18441,25 +18472,27 @@ def _run_comparison_preset_subprocesses(config: Dict[str, Any]) -> bool:
         preset_configs[preset_name] = preset_config
 
     if plan.reference_preset_name in preset_configs and (preset_names is None or bool(config.get("poster_ready_only")) or bool(config.get("_comparison_preset_library_selection"))):
-        final_config = copy.deepcopy(preset_configs[plan.reference_preset_name])
-        final_config["plots_only"] = True
-        final_config["poster_ready_only"] = bool(config.get("poster_ready_only"))
-        final_config["generate_poster_ready_figures"] = True
-        final_config["plots_only_include_supporting_figures"] = False
-        final_config["generate_shared_general_figures"] = False
-        print(
-            f"[comparison preset] poster readback -> {plan.reference_preset_name}",
-            file=sys.stderr,
-        )
-        _run_with_timer(
-            [],
-            config_override=final_config,
-            config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
-            cache_context=PipelineCacheContext(
-                source_cache=dendrite_source_cache,
-                source_path=shared_cache_path,
-            ),
-        )
+        readback_names = list(preset_configs) if bool(config.get("poster_ready_only")) else [plan.reference_preset_name]
+        for readback_name in readback_names:
+            final_config = copy.deepcopy(preset_configs[readback_name])
+            final_config["plots_only"] = True
+            final_config["poster_ready_only"] = bool(config.get("poster_ready_only"))
+            final_config["generate_poster_ready_figures"] = True
+            final_config["plots_only_include_supporting_figures"] = False
+            final_config["generate_shared_general_figures"] = False
+            print(
+                f"[comparison preset] poster readback -> {readback_name}",
+                file=sys.stderr,
+            )
+            _run_with_timer(
+                [],
+                config_override=final_config,
+                config_path_override=Path(str(config.get("_config_path"))) if config.get("_config_path") else None,
+                cache_context=PipelineCacheContext(
+                    source_cache=dendrite_source_cache,
+                    source_path=shared_cache_path,
+                ),
+            )
     return True
 
 
