@@ -289,6 +289,7 @@ def load_reusable_family_scope_rows(
     *,
     table_name: Optional[str] = None,
     rebuild: bool = False,
+    allow_all_scopes: bool = False,
     expected_family_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, list[Dict[str, Any]]]:
     """Load list-valued family tables whose expID/day inputs are unchanged."""
@@ -303,19 +304,28 @@ def load_reusable_family_scope_rows(
     if not isinstance(entry, dict):
         return {}
     expected_config_signature = _family_config_signature(expected_family_meta) if expected_family_meta is not None else None
-    if expected_config_signature is not None and str(entry.get("config_signature", "")) != expected_config_signature:
+    if expected_config_signature is not None and str(entry.get("config_signature", "")) != expected_config_signature and not allow_all_scopes:
         return {}
     reusable: Dict[str, list[Dict[str, Any]]] = {}
-    for artifact in dict(entry.get("unit_artifacts") or {}).values():
+    artifacts = list(dict(entry.get("unit_artifacts") or {}).values())
+    if allow_all_scopes and not artifacts:
+        records_root = family_results_cache_path(path, stage).parent / str(stage) / "records"
+        artifacts = [
+            {"path": str(record_path), "family": stage, "table_name": table_name or "rows", "scope_key": "", "signature": ""}
+            for record_path in sorted(records_root.glob("*.npz"))
+        ]
+    for artifact in artifacts:
         if not isinstance(artifact, dict):
             continue
         artifact_scope = str(artifact.get("scope_key") or "")
-        if table_name is not None and str(artifact.get("table_name") or "") != str(table_name):
+        if not artifact_scope and allow_all_scopes:
+            artifact_scope = str(artifact.get("path", ""))
+        if table_name is not None and str(artifact.get("table_name") or "") not in {"", str(table_name)}:
             continue
         if not artifact_scope:
             continue
         base_scope = "|".join(artifact_scope.split("|")[:2])
-        if str(artifact.get("scope_signature", "")) != str(scope_signatures.get(base_scope, "")):
+        if not allow_all_scopes and str(artifact.get("scope_signature", "")) != str(scope_signatures.get(base_scope, "")):
             continue
         if expected_config_signature is not None and str(artifact.get("config_signature", "")) != expected_config_signature:
             continue
@@ -332,16 +342,20 @@ def load_reusable_family_scope_rows(
             continue
         if str(payload.get("family", "")) != str(stage):
             continue
-        if str(payload.get("scope_key", "")) != artifact_scope:
+        if str(payload.get("scope_key", "")) and str(artifact.get("scope_key") or "") and str(payload.get("scope_key", "")) != artifact_scope:
             continue
-        if str(payload.get("table_name", "")) != str(artifact.get("table_name", "")):
+        if table_name is not None and str(payload.get("table_name", "")) != str(table_name):
             continue
-        if str(payload.get("signature", "")) != str(artifact.get("signature", "")):
+        if artifact.get("signature") and str(payload.get("signature", "")) != str(artifact.get("signature", "")):
             continue
         rows = payload.get("rows")
         if not isinstance(rows, list):
             continue
-        reusable.setdefault(base_scope, []).extend(dict(row) for row in rows if isinstance(row, dict))
+        payload_scope = str(payload.get("scope_key") or artifact.get("scope_key") or "")
+        if not payload_scope:
+            continue
+        payload_base_scope = "|".join(payload_scope.split("|")[:2])
+        reusable.setdefault(payload_base_scope, []).extend(dict(row) for row in rows if isinstance(row, dict))
     return reusable
 
 

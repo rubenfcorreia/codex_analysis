@@ -253,6 +253,27 @@ def test_family_scope_cache_reuses_only_matching_scope_signatures(tmp_path: Path
     assert reusable["e1|d1"][0]["value"] == 1
 
 
+def test_family_scope_cache_can_recover_all_validated_rows_when_union_is_empty(tmp_path: Path):
+    from analysis.shared.cache_utils import load_reusable_family_scope_rows, save_family_results_cache
+
+    cache_path = tmp_path / "analysis_run.npz"
+    meta = {"source_signature": "source-1", "analysis_families": ["visual_response"], "scope_signatures": {}, "family_result_stage": "visual_response"}
+    save_family_results_cache(
+        cache_path,
+        "visual_response",
+        {"rows": [
+            {"expid": "e1", "day_id": "d1", "value": 1},
+            {"expid": "e2", "day_id": "d2", "value": 2},
+        ]},
+        base_meta=meta,
+    )
+    reusable = load_reusable_family_scope_rows(
+        cache_path, "visual_response", {}, table_name="rows", allow_all_scopes=True, expected_family_meta=meta
+    )
+    assert {scope for scope in reusable} == {"e1|d1", "e2|d2"}
+    assert sorted(row["value"] for rows in reusable.values() for row in rows) == [1, 2]
+
+
 def test_family_scope_cache_rejects_changed_family_configuration(tmp_path: Path):
     from analysis.shared.cache_utils import load_reusable_family_scope_rows, save_family_results_cache
 

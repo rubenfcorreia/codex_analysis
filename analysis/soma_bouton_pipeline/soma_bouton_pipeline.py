@@ -1226,6 +1226,22 @@ def _merge_reusable_family_rows(rows: Sequence[Mapping[str, Any]], reusable: Map
     return merged
 
 
+def _soma_poster_ready_root(config: Mapping[str, Any], repo_root: Path) -> Path:
+    """Resolve poster output from the configured analysis workspace, not raw data."""
+    configured = config.get("poster_ready_output_root")
+    if configured:
+        return resolve_repo_path(configured, repo_root)
+    output_root = config.get("comparison_output_root") or config.get("result_root")
+    if output_root:
+        resolved = resolve_repo_path(output_root, repo_root)
+        parts = resolved.parts
+        if "results" in parts:
+            results_index = parts.index("results")
+            workspace_root = Path(*parts[:results_index])
+            return poster_ready_root(workspace_root, "soma_bouton_pipeline")
+    return poster_ready_root(REPO_ROOT, "soma_bouton_pipeline")
+
+
 def _soma_analysis_results_meta(config: Mapping[str, Any], selected_states_by_mode: Mapping[str, Sequence[str]], state_modes: Sequence[str], visual_response_cohort: str, event_detection_method: str, visual_response_metric: str, coincidence_example_top_n: int, source_signature: str = "") -> Dict[str, Any]:
     return {
         "methodology_version": METHODOLOGY_VERSION,
@@ -1704,7 +1720,9 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     day_normalized_family_enabled = _analysis_family_enabled(config, "day_normalized")
     mixed_model_family_enabled = _analysis_family_enabled(config, "mixed_model")
     transition_family_enabled = _analysis_family_enabled(config, "transitions")
-    visual_family_enabled = _analysis_family_enabled(config, "visual_response")
+    visual_family_enabled = _analysis_family_enabled(config, "visual_response") or bool(
+        config.get("poster_ready_only") and config.get("generate_poster_ready_figures", True)
+    )
     coincidence_family_enabled = _analysis_family_enabled(config, "coincidence")
     if not correlation_family_enabled:
         correlation_types.clear()
@@ -2401,9 +2419,27 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         visual_family_cache = None
         visual_reusable_rows = load_reusable_family_scope_rows(
             analysis_results_cache_file, "visual_response", visual_scope_signatures,
+            table_name="rows",
             rebuild=bool(config.get("rebuild") or config.get("analysis_results_rebuild")),
             expected_family_meta=visual_family_meta,
         )
+        if not visual_response_rows and not bool(config.get("rebuild") or config.get("analysis_results_rebuild")):
+            # Poster-only runs may inherit an old union cache with no visual rows.
+            # Recover the validated per-scope family records before accepting an
+            # empty aggregate cache as the result.
+            visual_reusable_rows = load_reusable_family_scope_rows(
+                analysis_results_cache_file,
+                "visual_response",
+                {},
+                table_name="rows",
+                allow_all_scopes=True,
+                expected_family_meta=visual_family_meta,
+            )
+            if visual_reusable_rows:
+                visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
+                visual_scope_signatures = _family_scope_signatures(visual_response_rows)
+                visual_family_meta["scope_signatures"] = visual_scope_signatures
+                step_message(f"visual response: recovered {sum(len(rows) for rows in visual_reusable_rows.values())} rows from {len(visual_reusable_rows)} scope records")
         scope_reuse_summary["visual_response"] = family_scope_reuse_report("visual_response", visual_scope_signatures, visual_reusable_rows)
         if not bool(config.get("rebuild")):
             visual_family_cache, visual_family_status = load_family_results_cache(
@@ -2412,9 +2448,22 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                 rebuild=bool(config.get("analysis_results_rebuild")),
             )
         if isinstance(visual_family_cache, dict) and isinstance(visual_family_cache.get("analysis_results"), dict):
-            visual_response_family = dict(visual_family_cache["analysis_results"])
-            visual_response_day_rows = list(visual_response_family.get("day_rows", []))
-            visual_response_rows = list(visual_response_family.get("rows", visual_response_rows))
+            cached_visual_family = dict(visual_family_cache["analysis_results"])
+            cached_visual_rows = cached_visual_family.get("rows")
+            if isinstance(cached_visual_rows, list) and (cached_visual_rows or not visual_response_rows):
+                visual_response_family = cached_visual_family
+                visual_response_day_rows = list(visual_response_family.get("day_rows", []))
+                visual_response_rows = list(cached_visual_rows)
+            else:
+                visual_family_cache = None
+                visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
+                visual_response_day_rows = shared_visual_response_day_rows(visual_response_rows)
+                visual_response_family = run_visual_response_family(
+                    visual_response_rows,
+                    cohort=visual_response_cohort,
+                    response_metric=visual_response_metric,
+                )
+                visual_response_family["day_rows"] = visual_response_day_rows
         else:
             visual_response_rows = _merge_reusable_family_rows(visual_response_rows, visual_reusable_rows)
             visual_response_day_rows = shared_visual_response_day_rows(visual_response_rows)
@@ -2902,7 +2951,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             plot_day_normalized(
                 day_normalized_result,
                 family_root / "figures",
-                poster_output_dir=poster_ready_root(repo_root, "soma_bouton_pipeline"),
+                poster_output_dir=_soma_poster_ready_root(config, repo_root),
             )
     if activity_summary_rows:
         _stage("writing csv", "state_activity_by_day")
@@ -3204,7 +3253,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     blank_preset_comparison_rows: List[Dict[str, Any]] = []
     movie_preset_comparison_rows: List[Dict[str, Any]] = []
     if bool(config.get("generate_poster_ready_figures", True)):
-        poster_output_dir = poster_ready_root(repo_root, "soma_bouton_pipeline")
+        poster_output_dir = _soma_poster_ready_root(config, repo_root)
         preset_name = str(config.get("comparison_preset_name") or "default").strip() or "default"
         if poster_output_dir.name != preset_name:
             poster_output_dir = poster_output_dir / preset_name
