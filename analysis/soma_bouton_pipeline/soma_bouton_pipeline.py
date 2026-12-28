@@ -3252,6 +3252,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
     movie_preset_activity_rows: List[Dict[str, Any]] = []
     blank_preset_comparison_rows: List[Dict[str, Any]] = []
     movie_preset_comparison_rows: List[Dict[str, Any]] = []
+    poster_output_dir = figure_root / "poster_ready"
     if bool(config.get("generate_poster_ready_figures", True)):
         poster_output_dir = _soma_poster_ready_root(config, repo_root)
         preset_name = str(config.get("comparison_preset_name") or "default").strip() or "default"
@@ -4047,9 +4048,10 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         return int(len(unique_keys))
 
     pipeline_token = poster_pipeline_token(config.get("analysis_name") or "soma_bouton_pipeline")
-    prefix_poster_artifacts(poster_output_dir, pipeline_token, preset_name)
-    prefix_poster_artifacts(blank_owner_dir, pipeline_token, blank_owner_preset)
-    prefix_poster_artifacts(combined_output_dir, pipeline_token, "combined")
+    if bool(config.get("generate_poster_ready_figures", True)):
+        prefix_poster_artifacts(poster_output_dir, pipeline_token, preset_name)
+        prefix_poster_artifacts(blank_owner_dir, pipeline_token, blank_owner_preset)
+        prefix_poster_artifacts(combined_output_dir, pipeline_token, "combined")
     poster_ready_figures = [
         str(path)
         for path in sorted(poster_output_dir.rglob("*"))
