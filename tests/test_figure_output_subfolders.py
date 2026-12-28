@@ -490,7 +490,7 @@ def test_multi_dendrites_shared_poster_outputs_are_written_once(
         _results("all_states", True),
         analysis_families=["poster_ready"],
     )
-    combined_path = poster_root / "combined" / "dendrite" / "visual_response" / "apical" / "dendrite_apical_visual_response_poster_ready.svg"
+    combined_path = poster_root / "combined" / "dendrite" / "visual_response" / "apical" / "multi_dendrite__combined__multi_dendrite_apical_visual_response_poster_ready.svg"
     assert combined_path.exists()
     assert not (poster_root / "all_states" / "dendrite" / "visual_response").exists()
 

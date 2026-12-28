@@ -48,7 +48,7 @@ from analysis.shared.comparison_preset_flow import (
 from analysis.shared.result_manifest import AnalysisJobSpec, collect_output_artifacts, write_manifest
 from analysis.shared.run_timing import RunTimer, attach_timing_to_outputs, write_timing_report
 from analysis.shared.result_layout import resolve_result_layout
-from analysis.shared.figure_paths import poster_ready_root
+from analysis.shared.figure_paths import poster_ready_root, poster_pipeline_token, prefix_poster_artifacts
 from analysis.shared.branch_tree import ANALYSIS_BASES, ANALYSIS_BRANCHES, branch_leaf_root, comparison_leaf_root, iter_branch_basis_leaves, scope_rows_for_basis, scoped_branch_results, validate_pooled_analysis_layout
 from analysis.shared.state_utils import canonical_state_label, resolve_analysis_state_selections, resolve_repo_path, safe_filename_component, state_display_color, state_display_label
 from analysis.shared.union_rows import filter_rows_by_states, load_union_rows_cache, save_union_rows_cache, union_rows_meta, union_state_labels
@@ -3258,6 +3258,9 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         if poster_output_dir.name != preset_name:
             poster_output_dir = poster_output_dir / preset_name
         poster_output_dir = ensure_dir(poster_output_dir)
+        blank_owner_preset = "blank_state_comparisons"
+        blank_owner_dir = poster_output_dir.parent / blank_owner_preset
+        combined_output_dir = poster_output_dir.parent / "combined"
 
         def _state_values_from_rows(rows: Sequence[Dict[str, Any]], value_key: str = "mean") -> Dict[str, List[float]]:
             grouped: Dict[str, Dict[str, List[float]]] = {}
@@ -3410,8 +3413,16 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
             compartment_root = ensure_dir(poster_output_dir / compartment)
             visual_dir = ensure_dir(compartment_root / "visual_response")
             mixed_dir = ensure_dir(compartment_root / "mixed_model")
-            blank_dir = ensure_dir(compartment_root / "blank_movie_states")
-            paired_dir = ensure_dir(compartment_root / "paired_state_summary")
+            blank_root = poster_output_dir if preset_name == blank_owner_preset else blank_owner_dir
+            blank_dir = ensure_dir(blank_root / compartment / "blank_movie_states")
+            paired_dir = ensure_dir(blank_root / compartment / "paired_state_summary")
+            if preset_name != blank_owner_preset:
+                for stale_dir in (
+                    poster_output_dir / compartment / "blank_movie_states",
+                    poster_output_dir / compartment / "paired_state_summary",
+                ):
+                    if stale_dir.exists():
+                        shutil.rmtree(stale_dir)
             compartment_visual_rows = [row for row in visual_response_rows if str(row.get("compartment") or "") == compartment]
             if compartment_visual_rows:
                 visual_path = write_visual_response_poster_figure(
@@ -3623,7 +3634,10 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                     f"[ERROR] {compartment} blank/movie poster missing states: blank_missing={blank_missing_states or '[]'}; movie_missing={movie_missing_states or '[]'}"
                 )
 
-            correlation_dir = ensure_dir(compartment_root / "correlation")
+            correlation_dir = ensure_dir(combined_output_dir / compartment / "correlation")
+            stale_correlation_dir = poster_output_dir / compartment / "correlation"
+            if stale_correlation_dir.exists():
+                shutil.rmtree(stale_correlation_dir)
             all_correlation_path: str | None = None
             for cohort_name in ("all", "responsive", "nonresponsive"):
                 if cohort_name == "all":
@@ -4031,6 +4045,16 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
                 continue
             unique_keys.add(_row_roi_lookup_key(row))
         return int(len(unique_keys))
+
+    pipeline_token = poster_pipeline_token(config.get("analysis_name") or "soma_bouton_pipeline")
+    prefix_poster_artifacts(poster_output_dir, pipeline_token, preset_name)
+    prefix_poster_artifacts(blank_owner_dir, pipeline_token, blank_owner_preset)
+    prefix_poster_artifacts(combined_output_dir, pipeline_token, "combined")
+    poster_ready_figures = [
+        str(path)
+        for path in sorted(poster_output_dir.rglob("*"))
+        if path.is_file() and path.suffix.lower() in {".svg", ".png", ".pdf"}
+    ]
 
     visual_response_counts = {
         "all": _visual_response_unique_count(visual_response_rows),

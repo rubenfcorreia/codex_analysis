@@ -9,6 +9,8 @@ from analysis.shared.state_utils import resolve_analysis_state_selections
 from analysis.shared.figure_paths import (
     comparison_leaf_figure_root,
     poster_ready_root,
+    poster_pipeline_token,
+    prefix_poster_artifacts,
     shared_figure_root,
     standalone_figure_root,
 )
@@ -22,6 +24,14 @@ def test_shared_figure_roots_are_canonical() -> None:
     assert shared_figure_root("/tmp/pipeline") == Path("/tmp/pipeline/figures/general")
     assert standalone_figure_root("/tmp/run") == Path("/tmp/run/figures")
     assert poster_ready_root("/tmp/repo", "multi_dendrites_pipeline") == Path("/tmp/repo/results/poster_ready/multi_dendrites_pipeline")
+
+
+def test_poster_artifact_names_identify_pipeline_and_preset(tmp_path: Path) -> None:
+    path = tmp_path / "dendrite_state_mixed_model_poster_ready.svg"
+    path.write_text("<svg />")
+    renamed = prefix_poster_artifacts(tmp_path, "multi_dendrites_pipeline", "nrem_substates_vs_sleep")
+    assert renamed == [tmp_path / "multi_dendrite__nrem_substates_vs_sleep__multi_dendrite_state_mixed_model_poster_ready.svg"]
+    assert poster_pipeline_token("multi_dendrites_pipeline") == "multi_dendrite"
 
 
 def test_dendrite_poster_imports_shared_compartment_palette() -> None:
@@ -249,6 +259,36 @@ def test_all_unassigned_movie_trial_is_omitted() -> None:
     assert metadata == []
     assert list(masks) == ["all"]
     assert masks["all"].sum() == 4
+
+
+def test_sleep_masks_include_saved_pupil_nrem_substates(tmp_path: Path) -> None:
+    import pickle
+    import numpy as np
+
+    from analysis.shared.plots.dendrite_plot_support import build_state_masks_sleep
+
+    recordings = tmp_path / "recordings"
+    recordings.mkdir()
+    with (recordings / "dlcEyeLeft_resampled.pickle").open("wb") as handle:
+        pickle.dump({"frame": np.arange(5.0)}, handle)
+
+    sleep_state = {
+        "state_10hz_t": np.arange(5.0),
+        "state_10hz": np.full(5, 2),
+        "pupil_nrem_category": np.arange(5, dtype=np.int8),
+        "pupil_nrem_category_labels": {
+            0: "extra-small pupil NREM",
+            1: "small pupil NREM",
+            2: "medium pupil NREM",
+            3: "big pupil NREM",
+            4: "extra-big pupil NREM",
+        },
+    }
+
+    masks, metadata = build_state_masks_sleep(np.arange(5.0), sleep_state, exp_root=tmp_path)
+
+    assert sum(masks[f"nrem_pupil_{slug}"].sum() for slug in ("extra_small", "small", "medium", "big", "extra_big")) == 5
+    assert metadata["pupil_nrem_mapping_status"] == "mapped"
 
 
 def test_result_layout_uses_sibling_analysis_and_figures_roots(tmp_path: Path):

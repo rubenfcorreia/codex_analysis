@@ -140,3 +140,30 @@ def test_combined_multi_dendrites_collapses_prefixed_cached_state_order(tmp_path
     assert svg.count(">REM</text>") == 2
     assert "Basal" not in svg
     assert "Apical" not in svg
+
+
+
+def test_spine_blank_movie_poster_renders_basal_and_apical_series(tmp_path: Path):
+    from analysis.shared.plots.poster_ready import write_blank_movie_state_boxplot_figure
+
+    values = {
+        "basal_quiet_awake_blank": [0.1, 0.2],
+        "basal_quiet_awake_movies": [0.3, 0.4],
+        "apical_quiet_awake_blank": [0.5, 0.6],
+        "apical_quiet_awake_movies": [0.7, 0.8],
+    }
+    path = write_blank_movie_state_boxplot_figure(
+        output_dir=tmp_path,
+        entity_label="spine",
+        responsive_blank_values={key: value for key, value in values.items() if key.endswith("_blank")},
+        responsive_movie_values={key: value for key, value in values.items() if key.endswith("_movies")},
+        nonresponsive_blank_values={},
+        nonresponsive_movie_values={},
+        blank_state_order=["quiet_awake_blank"],
+        movie_state_order=["quiet_awake_movies"],
+        output_stem="spine_compartments",
+    )
+    assert path is not None
+    svg = Path(path).read_text()
+    assert "Basal" in svg
+    assert "Apical" in svg

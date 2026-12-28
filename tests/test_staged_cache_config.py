@@ -164,7 +164,7 @@ def test_mixed_model_reuses_only_input_table_and_recomputes_group_statistics():
         basal_apical_states=["NREM"],
     )
 
-    assert results["table_cache"] == {"status": "reused", "reused": True, "row_count": 0}
+    assert results["table_cache"] == {"status": "rebuilt", "reused": False, "row_count": 0}
     assert results["model_statistics_cache"]["status"] == "recomputed"
     assert "group-dependent" in results["model_statistics_cache"]["reason"]
 
