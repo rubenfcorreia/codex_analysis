@@ -190,6 +190,8 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
+SOMA_STATE_MASK_SCHEMA_VERSION = 2
+
 DEFAULT_CONFIG = {
     "analysis_name": "soma_bouton_pipeline",
     "cpu_thread_limit": 1,
@@ -675,6 +677,24 @@ def _run_comparison_preset_runs(config: Mapping[str, Any]) -> List[Dict[str, Any
                 source_path=shared_source_cache_path,
             )
         manifests.append(run_pipeline(final_config, **run_kwargs))
+    if bool(config.get("poster_ready_only")):
+        for poster_preset_name, _overrides in plan.presets:
+            if poster_preset_name == plan.reference_preset_name or poster_preset_name not in preset_configs:
+                continue
+            preset_poster_config = copy.deepcopy(preset_configs[poster_preset_name])
+            preset_poster_config["plots_only"] = True
+            preset_poster_config["poster_ready_only"] = True
+            preset_poster_config["generate_poster_ready_figures"] = True
+            preset_poster_config["plots_only_include_supporting_figures"] = False
+            preset_poster_config["comparison_output_root"] = str(base_result_root)
+            _stage("comparison poster readback", f"{poster_preset_name} -> {base_result_root}")
+            preset_run_kwargs = {}
+            if shared_source_cache is not None:
+                preset_run_kwargs["cache_context"] = PipelineCacheContext(
+                    source_cache=shared_source_cache,
+                    source_path=shared_source_cache_path,
+                )
+            manifests.append(run_pipeline(preset_poster_config, **preset_run_kwargs))
     return manifests
 
 
@@ -878,6 +898,7 @@ def _reload_plot_rows_from_csv(
     preset_name: str,
     *,
     plots_only: bool,
+    fallback_csv_root: Path | None = None,
     activity_rows: List[Dict[str, Any]],
     correlation_rows: List[Dict[str, Any]],
     soma_pairwise_rows: List[Dict[str, Any]],
@@ -890,7 +911,13 @@ def _reload_plot_rows_from_csv(
         return activity_rows, correlation_rows, soma_pairwise_rows, bouton_pairwise_rows, lag_rows, visual_response_rows, coincidence_rows
 
     def _load_csv_rows(csv_name: str) -> List[Dict[str, Any]]:
-        return load_comparison_preset_csv_rows(result_root, preset_name, csv_name, logger=logger)
+        rows = load_comparison_preset_csv_rows(result_root, preset_name, csv_name, logger=logger)
+        if not rows and fallback_csv_root is not None and csv_name == "visual_response_by_roi.csv":
+            fallback_path = fallback_csv_root / csv_name
+            if fallback_path.exists():
+                rows = read_csv_rows(fallback_path)
+                logger.info("plot-only source: csv=%s source=general_csv rows=%d path=%s", csv_name, len(rows), fallback_path)
+        return rows
 
     if not activity_rows:
         activity_rows = _load_csv_rows("state_activity_by_experiment.csv")
@@ -1245,6 +1272,7 @@ def _soma_poster_ready_root(config: Mapping[str, Any], repo_root: Path) -> Path:
 def _soma_analysis_results_meta(config: Mapping[str, Any], selected_states_by_mode: Mapping[str, Sequence[str]], state_modes: Sequence[str], visual_response_cohort: str, event_detection_method: str, visual_response_metric: str, coincidence_example_top_n: int, source_signature: str = "") -> Dict[str, Any]:
     return {
         "methodology_version": METHODOLOGY_VERSION,
+        "state_mask_schema_version": SOMA_STATE_MASK_SCHEMA_VERSION,
         "source_cache_signature": str(source_signature),
         "analysis_name": str(config.get("analysis_name") or "soma_bouton_pipeline"),
         "comparison_preset_name": str(config.get("comparison_preset_name") or "default"),
@@ -2054,6 +2082,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         source_signature=analysis_cache_meta_hash({
             "movie_expids": list(expids_by_mode.get("movie", [])),
             "sleep_expids": list(expids_by_mode.get("sleep", [])),
+            "state_mask_schema_version": SOMA_STATE_MASK_SCHEMA_VERSION,
             "soma_channel": int(config.get("soma_channel", 1)),
             "bouton_channel": int(config.get("bouton_channel", 0)),
         }),
@@ -2353,6 +2382,7 @@ def _run_pipeline(config: Mapping[str, Any], *, cache_context: PipelineCacheCont
         result_root,
         str(config.get("comparison_preset_name") or result_root.name),
         plots_only=bool(config.get("plots_only")),
+        fallback_csv_root=general_csv_root,
         activity_rows=activity_rows,
         correlation_rows=correlation_rows,
         soma_pairwise_rows=soma_pairwise_rows,
