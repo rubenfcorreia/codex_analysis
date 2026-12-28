@@ -80,6 +80,7 @@ from analysis.shared.plots.dendrite_plot_support import (
 )
 from analysis.shared.analysis_families.dendrite_transitions import run_transition_analysis
 from .preferred_state_concordance import run_preferred_state_concordance_analysis
+from .spine_parent_dendrite_response import run_family as run_spine_parent_dendrite_response_family
 
 STATE_METRIC_NAMES: Tuple[str, ...] = (
     "dendrite_mean",
@@ -166,6 +167,7 @@ ANALYSIS_FAMILIES: List[str] = [
     "correlation",
     "matrix_similarity",
     "mixed_model",
+    "spine_parent_dendrite_response",
     "spine_coactivity",
     "preferred_state_concordance",
 ]
@@ -199,6 +201,7 @@ def _base_results(cache: Dict[str, Any]) -> Dict[str, Any]:
         "direct_trial_type_comparison": {},
         "spine_coactivity": {},
         "spine_coactivity_model": {},
+        "spine_parent_dendrite_response": {},
         "preferred_state_concordance": {},
         "state_transitions": {"event_rows": [], "summary_rows": [], "figure_paths": [], "alerts": []},
         "activity_probability": {},
@@ -325,7 +328,7 @@ def prepare_visual_response_cohorts(
 
 def _needs_visual_response_cohorts(selected_families: Sequence[str]) -> bool:
     selected = {str(family) for family in selected_families}
-    return bool(selected.intersection({"state", "mixed_model", "day_normalized"}))
+    return bool(selected.intersection({"state", "mixed_model", "day_normalized", "spine_parent_dendrite_response"}))
 
 
 def run_state_family(
@@ -1043,6 +1046,26 @@ def run_cached_analysis(
         }
         if cache_path is not None and analysis_results_meta is not None:
             save_family_results_cache(cache_path, "state_transitions", results, base_meta=analysis_results_meta)
+
+    if "spine_parent_dendrite_response" in selected_families and not _reuse_family_cache(results, "spine_parent_dendrite_response", cache_path, analysis_results_meta):
+        with step_scope("spine parent-dendrite response analysis"):
+            results["spine_parent_dendrite_response"] = run_spine_parent_dendrite_response_family(
+                cache,
+                dendrite_response=results.get("dendrite_visual_response", {}),
+                spine_response=results.get("spine_visual_response", {}),
+                state_comparison_states=state_comparison_states,
+                basal_apical_states=basal_apical_states,
+                shuffle_n=shuffle_n,
+                mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+                output_dir=output_dir,
+                figure_root=figure_root,
+            )
+        results.setdefault("cache_summary", {})["spine_parent_dendrite_response_global_aggregation"] = {
+            "status": "recomputed",
+            "reason": "parent-dendrite response cohort model and summaries",
+        }
+        if cache_path is not None and analysis_results_meta is not None:
+            save_family_results_cache(cache_path, "spine_parent_dendrite_response", results, base_meta=analysis_results_meta)
 
     if "mixed_model" in selected_families and not _reuse_family_cache(results, "mixed_model", cache_path, analysis_results_meta):
         run_mixed_model_family_block(cache, results, state_comparison_states=state_comparison_states, basal_apical_states=basal_apical_states, shuffle_n=shuffle_n, mixed_model_contrast_p_source=mixed_model_contrast_p_source, source_cache=source_cache, output_dir=output_dir, figure_root=figure_root, generate_family_figures=generate_family_figures)

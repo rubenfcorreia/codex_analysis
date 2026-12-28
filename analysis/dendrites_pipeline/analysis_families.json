@@ -65,6 +65,14 @@
       "scope": "expid_day",
       "aggregate": "pooled"
     },
+    "spine_parent_dendrite_response": {
+      "enabled": true,
+      "cache": true,
+      "results": true,
+      "plots": true,
+      "scope": "expid_day",
+      "aggregate": "pooled"
+    },
     "spine_coactivity": {
       "enabled": true,
       "cache": true,

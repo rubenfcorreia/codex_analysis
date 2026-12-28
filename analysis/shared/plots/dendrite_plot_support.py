@@ -10451,6 +10451,28 @@ def _restore_roi_split_from_analysis_tables(results: Dict[str, Any], cache: Dict
     if not selected_states:
         selected_states = [str(state) for state in run_parameters.get("state_comparison_states", []) if str(state).strip()]
 
+    parent_response = results.get("spine_parent_dendrite_response", {})
+    if isinstance(parent_response, dict) and parent_response:
+        for key, filename in (("table_rows", "spine_parent_dendrite_response_table.csv"), ("responsive_spine_count_rows", "responsive_spine_counts_by_parent_dendrite.csv")):
+            rows = parent_response.get(key, [])
+            if rows:
+                path = output_dir / filename
+                write_csv_rows(path, rows, sorted({field for row in rows for field in row.keys()}))
+                written_artifacts.append(report_relative_path(path, output_dir))
+        for response_name, model in (parent_response.get("mixed_model", {}) or {}).items():
+            if not isinstance(model, dict):
+                continue
+            for key, suffix in (("summary_rows", "summary"), ("contrast_rows", "contrasts")):
+                rows = model.get(key, [])
+                if isinstance(rows, dict):
+                    rows = [item for values in rows.values() for item in values]
+                if rows:
+                    path = output_dir / f"spine_parent_dendrite_response_{response_name}_{suffix}.csv"
+                    write_csv_rows(path, rows, sorted({field for row in rows for field in row.keys()}))
+                    written_artifacts.append(report_relative_path(path, output_dir))
+        for path in parent_response.get("figure_paths", []):
+            written_artifacts.append(report_relative_path(path, output_dir))
+
     roi_split = results.get("roi_split", {})
     if isinstance(roi_split, Mapping) and roi_split.get("subject_state_rows"):
         if branch_name and basis_name:
@@ -16487,6 +16509,9 @@ def validate_plot_input_cache(
     coactivity_rows = count_rows(coactivity.get("table_rows", [])) if isinstance(coactivity, dict) else 0
     diagnostics["correlations"] = {"status": "valid_input" if correlations else "empty_input_after_filtering", "row_count": correlations}
     diagnostics["matrix_similarity"] = {"status": "valid_input" if matrix else "empty_input_after_filtering", "row_count": matrix}
+    parent_response = results.get("spine_parent_dendrite_response", {})
+    parent_rows = len(parent_response.get("table_rows", [])) if isinstance(parent_response, dict) else 0
+    diagnostics["spine_parent_dendrite_response"] = {"status": "valid_input" if parent_rows else "empty_input_after_filtering", "row_count": parent_rows}
     diagnostics["spine_coactivity"] = {"status": "valid_input" if coactivity_rows else "empty_input_after_filtering", "row_count": coactivity_rows}
     for key, value in results.items():
         if not str(key).startswith("mixed_model"):
@@ -17677,6 +17702,13 @@ def write_poster_ready_figures(
     })
     (poster_output_dir / "poster_ready_manifest.json").write_text(json.dumps(poster_manifest, indent=2, sort_keys=True))
     written.append(report_relative_path(poster_output_dir / "poster_ready_manifest.json", output_dir))
+
+    parent_response = results.get("spine_parent_dendrite_response")
+    if isinstance(parent_response, dict) and parent_response.get("table_rows"):
+        from analysis.shared.plots.parent_dendrite_response import write_parent_dendrite_response_figures as write_parent_response_figures
+        parent_output_dir = ensure_dir(poster_output_dir / "spine_parent_dendrite_response")
+        for path in write_parent_response_figures(parent_response, parent_output_dir):
+            written.append(report_relative_path(path, output_dir))
 
     if is_multi_dendrites and combined_writer and combined_output_dir is not None:
         combined_files = sorted(
