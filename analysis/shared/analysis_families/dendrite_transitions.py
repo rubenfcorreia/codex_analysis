@@ -200,11 +200,15 @@ def _run_transition_analysis_impl(
                                     continue
                                 entity_id = str(spine_id)
                                 if "activity" in transition_config["metrics"]:
-                                    pre = _window_values(s_trace, s_time, event, "pre")
-                                    post = _window_values(s_trace, s_time, event, "post")
-                                    append_event_row(_row(event, exp_id=str(exp_id), animal_id=str(animal_id), day_id=str(s_obs.get("day_id") or exp_id), compartment=str(observation_compartment(cache, exp_id, s_obs) or compartment), entity_id=entity_id, metric="spine_specific_mean", pre_value=float(np.nanmean(pre)) if pre.size else float("nan"), post_value=float(np.nanmean(post)) if post.size else float("nan")))
-                                    relative, values = aligned_trace_segment(s_trace, s_time, event)
-                                    trace_segments.append({"scope": scope, "window_mode": window_mode, "state_before": event["state_before"], "state_after": event["state_after"], "metric": "spine_specific_mean", "compartment": str(observation_compartment(cache, exp_id, s_obs) or compartment), "window_s": event["window_s"], "relative_time_s": relative, "values": values, "expid": str(exp_id), "day_id": day_id, "expday": f"{exp_id}|{day_id}", "entity_id": entity_id, "animal_id": str(animal_id)})
+                                    for signal_key, metric_name in (("spine_specific", "spine_specific_mean"), ("spine_specific_parent_dendrite_event_free", "spine_specific_event_free_mean")):
+                                        signal_trace = s_obs.get(signal_key)
+                                        if signal_trace is None:
+                                            continue
+                                        pre = _window_values(signal_trace, s_time, event, "pre")
+                                        post = _window_values(signal_trace, s_time, event, "post")
+                                        append_event_row(_row(event, exp_id=str(exp_id), animal_id=str(animal_id), day_id=str(s_obs.get("day_id") or exp_id), compartment=str(observation_compartment(cache, exp_id, s_obs) or compartment), entity_id=entity_id, metric=metric_name, pre_value=float(np.nanmean(pre)) if pre.size else float("nan"), post_value=float(np.nanmean(post)) if post.size else float("nan")))
+                                        relative, values = aligned_trace_segment(signal_trace, s_time, event)
+                                        trace_segments.append({"scope": scope, "window_mode": window_mode, "state_before": event["state_before"], "state_after": event["state_after"], "metric": metric_name, "compartment": str(observation_compartment(cache, exp_id, s_obs) or compartment), "window_s": event["window_s"], "relative_time_s": relative, "values": values, "expid": str(exp_id), "day_id": day_id, "expday": f"{exp_id}|{day_id}", "entity_id": entity_id, "animal_id": str(animal_id)})
                                 if "event_frequency" in transition_config["metrics"]:
                                     s_event_info = s_obs.get("event_info") or {}
                                     s_event_trace = s_obs.get("trace")

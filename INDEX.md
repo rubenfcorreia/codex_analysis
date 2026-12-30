@@ -50,6 +50,7 @@
 - Shared helpers: analysis/shared/
 - Shared plotting: analysis/shared/plots/
 - Demo platform: analysis/demo_pipeline/
+- Exploratory PCA: analysis/pca_pipeline/
 
 ### Independent workflows
 

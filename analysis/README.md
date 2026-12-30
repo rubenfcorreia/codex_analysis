@@ -5,7 +5,7 @@ For the complete data flow, see the [end-to-end data-processing and analysis wor
 These folders group the runnable analysis launchers by workflow.
 The runnable code now lives inside these folders, which keeps the root directory much cleaner.
 
-See also: [root README](../README.md), [dendrites_pipeline](dendrites_pipeline/README.md), [sleep_state_across_days](sleep_state_across_days/README.md), [soma_bouton_pipeline](soma_bouton_pipeline/README.md), [deprecated/main_pipeline](deprecated/main_pipeline/README.md), [deprecated/visual_response](deprecated/visual_response/README.md).
+See also: [root README](../README.md), [dendrites_pipeline](dendrites_pipeline/README.md), [multi_dendrites_pipeline](multi_dendrites_pipeline/README.md), [soma_bouton_pipeline](soma_bouton_pipeline/README.md), [sleep_state_across_days](sleep_state_across_days/README.md), [cache_builders](cache_builders/README.md), [pca_pipeline](pca_pipeline/README.md), [demo_pipeline](demo_pipeline/README.md), [deprecated/main_pipeline](deprecated/main_pipeline/README.md), [deprecated/visual_response](deprecated/visual_response/README.md).
 
 ## Folders
 
@@ -13,7 +13,11 @@ See also: [root README](../README.md), [dendrites_pipeline](dendrites_pipeline/R
 | --- | --- |
 | [dendrites_pipeline/README.md](dendrites_pipeline/README.md) | Main dendrite/spine analysis, day figures, demo builder, and poster launchers, now split into subfolders. Common cache/state/family utilities and the shared ROI split helper live in `analysis/shared/`. |
 | [soma_bouton_pipeline/README.md](soma_bouton_pipeline/README.md) | Soma/bouton analysis launcher, coincidence outputs, and ROI split comparisons, with the shared preset flow in `analysis/shared/`. |
+| [multi_dendrites_pipeline/README.md](multi_dendrites_pipeline/README.md) | Multiplane apical-dendrite analysis with cross-plane duplicate and putative-neuron grouping outputs. |
 | [sleep_state_across_days/README.md](sleep_state_across_days/README.md) | Sleep-state-only across-days launcher. |
+| [cache_builders/README.md](cache_builders/README.md) | Staged source, processed, initial-analysis, classification, analysis, and results cache runners. |
+| [pca_pipeline/README.md](pca_pipeline/README.md) | Exploratory same-day soma/bouton PCA workflow. |
+| [demo_pipeline/README.md](demo_pipeline/README.md) | Synthetic repository builder, validation, GUI, and benchmark workflow. |
 | [deprecated/visual_response/README.md](deprecated/visual_response/README.md) | Archived movie dendrite and rapid-retinotopy visual-response launcher. |
 
 ## Notes

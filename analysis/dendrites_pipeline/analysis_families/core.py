@@ -136,6 +136,7 @@ def dendrite_day_activity_rows(cache: Mapping[str, Any], states: Sequence[str]) 
                     s_obs = (dendrite_record.get("spines", {}).get(spine_id, {}).get("observations", {}) or {}).get(exp_id)
                     if s_obs is not None:
                         _append_dendrite_activity_rows(rows, s_obs.get("spine_specific"), masks, states, exp_id, exp_meta, "spine_specific_mean", "spine", spine_id, animal_id, s_obs, observation_compartment(cache, exp_id, s_obs))
+                        _append_dendrite_activity_rows(rows, s_obs.get("spine_specific_parent_dendrite_event_free"), masks, states, exp_id, exp_meta, "spine_specific_event_free_mean", "spine", spine_id, animal_id, s_obs, observation_compartment(cache, exp_id, s_obs))
     return rows
 
 
@@ -637,6 +638,8 @@ def run_spine_coactivity_family_block(
             reused_table_rows=reused_table_rows,
         )
     results["spine_coactivity"] = {k: v for k, v in spine_coactivity_results.items() if k != "model"}
+    if isinstance(spine_coactivity_results.get("event_free"), dict):
+        results["spine_coactivity_event_free"] = {k: v for k, v in spine_coactivity_results["event_free"].items() if k != "model"}
     results["spine_coactivity_model"] = {
         "available": spine_coactivity_results.get("available", False),
         "enabled": spine_coactivity_results.get("enabled", False),
@@ -752,8 +755,19 @@ def run_correlation_family(
                         shuffle_n=correlation_shuffle_n, shuffle_seed=correlation_seed,
                         min_shift_frames=correlation_min_shift,
                     )
+                    spine_event_free = s_obs.get("spine_specific_parent_dendrite_event_free")
+                    spine_event_free_key = build_shared_shuffle_cache_key(
+                        family="correlation", signal="spine_specific_event_free", analysis_unit=analysis_unit,
+                        animal_id=animal_id, day_id=exp_id, source_id=spine_id,
+                        vector_length=int(np.asarray(spine_event_free, dtype=float).size),
+                        correlation_method=correlation_method, correlation_inference=correlation_inference,
+                        shuffle_n=correlation_shuffle_n, shuffle_seed=correlation_seed,
+                        min_shift_frames=correlation_min_shift,
+                    ) if spine_event_free is not None else None
                     tasks.append({"analysis": "spine_dendrite_raw", "metadata": dict(spine_common), "a": s_obs["trace_hp"], "b": d_obs["trace"], "key": spine_raw_key, "signal_a_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="spine_raw", roi_id=spine_id, plane=s_obs.get("plane", d_obs.get("plane"))), "signal_b_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="dendrite", roi_id=dendrite_id, plane=d_obs.get("plane"))})
                     tasks.append({"analysis": "spine_dendrite_specific", "metadata": dict(spine_common), "a": s_obs["spine_specific"], "b": d_obs["trace"], "key": spine_specific_key, "signal_a_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="spine_specific", roi_id=spine_id, plane=s_obs.get("plane", d_obs.get("plane"))), "signal_b_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="dendrite", roi_id=dendrite_id, plane=d_obs.get("plane"))})
+                    if spine_event_free is not None and spine_event_free_key is not None:
+                        tasks.append({"analysis": "spine_dendrite_specific_event_free", "metadata": dict(spine_common), "a": spine_event_free, "b": d_obs["trace"], "key": spine_event_free_key, "signal_a_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="spine_specific_event_free", roi_id=spine_id, plane=s_obs.get("plane", d_obs.get("plane"))), "signal_b_key": make_global_roi_id(animal_id=animal_id, expid=exp_id, day_id=exp_id, compartment="dendrite", roi_id=dendrite_id, plane=d_obs.get("plane"))})
     with step_scope("correlations", total=len(tasks)):
         correlations = correlation_analysis_for_batch(
             [(task["a"], task["b"]) for task in tasks],
@@ -804,24 +818,25 @@ def run_matrix_similarity_family(
             exp_meta = experiments[exp_id]
             if len(d_obs["spine_ids"]) < 2:
                 continue
-            state_vectors: Dict[str, List[np.ndarray]] = {}
-            for state_label in [k for k in state_comparison_states if k in exp_meta["state_masks"]]:
-                mask = exp_meta["state_masks"].get(state_label)
-                if mask is None or not np.any(mask):
-                    continue
-                vectors = []
-                for spine_id in d_obs["spine_ids"]:
-                    s_obs = dendrite_record["spines"][spine_id]["observations"].get(exp_id)
-                    if s_obs is None:
+            for signal_name, signal_key in (("spine_specific", "spine_specific"), ("spine_specific_event_free", "spine_specific_parent_dendrite_event_free")):
+                state_vectors: Dict[str, List[np.ndarray]] = {}
+                for state_label in [k for k in state_comparison_states if k in exp_meta["state_masks"]]:
+                    mask = exp_meta["state_masks"].get(state_label)
+                    if mask is None or not np.any(mask):
                         continue
-                    vec = np.asarray(s_obs["spine_specific"][mask], dtype=float)
-                    if vec.size:
-                        vectors.append(vec)
-                if len(vectors) >= 2:
-                    state_vectors[state_label] = vectors
-            for state_a, state_b in combinations(sorted(state_vectors), 2):
-                observed, shuffle_p, null_mean, shuffle_success, n_matrix_pairs, lower_ci, upper_ci = shuffle_matrix_similarity(state_vectors[state_a], state_vectors[state_b], shuffle_n, shuffle_seed=int((cache.get("config", {}) or {}).get("correlation_shuffle_seed", 12345)))
-                results["matrix_similarity"].append({"animal_id": animal_id, "exp_id": exp_id, "day_id": exp_id, "global_dendrite_id": dendrite_id, "compartment": observation_compartment(cache, exp_id, d_obs), "state_a": state_a, "state_b": state_b, "matrix_similarity_r": observed, "effect_size": observed, "lower_ci": lower_ci, "upper_ci": upper_ci, "classical_p": float("nan"), "shuffle_p": shuffle_p, "p_value": shuffle_p, "p_value_source": "vector_label_permutation", "null_model": "vector_label_permutation", "shuffle_seed": int((cache.get("config", {}) or {}).get("correlation_shuffle_seed", 12345)), "shuffle_n_requested": int(shuffle_n), "shuffle_n_success": int(shuffle_success), "inferential_unit": "dendrite_day", "correction_family": "matrix_similarity_by_state_compartment", "shuffle_null_mean": null_mean, "n_matrix_pairs": int(n_matrix_pairs), "n_spines": int(len(state_vectors[state_a]))})
+                    vectors = []
+                    for spine_id in d_obs["spine_ids"]:
+                        s_obs = dendrite_record["spines"][spine_id]["observations"].get(exp_id)
+                        if s_obs is None or s_obs.get(signal_key) is None:
+                            continue
+                        vec = np.asarray(s_obs[signal_key][mask], dtype=float)
+                        if vec.size:
+                            vectors.append(vec)
+                    if len(vectors) >= 2:
+                        state_vectors[state_label] = vectors
+                for state_a, state_b in combinations(sorted(state_vectors), 2):
+                    observed, shuffle_p, null_mean, shuffle_success, n_matrix_pairs, lower_ci, upper_ci = shuffle_matrix_similarity(state_vectors[state_a], state_vectors[state_b], shuffle_n, shuffle_seed=int((cache.get("config", {}) or {}).get("correlation_shuffle_seed", 12345)))
+                    results["matrix_similarity"].append({"analysis": f"matrix_similarity_{signal_name}", "signal": signal_name, "animal_id": animal_id, "exp_id": exp_id, "day_id": exp_id, "global_dendrite_id": dendrite_id, "compartment": observation_compartment(cache, exp_id, d_obs), "state_a": state_a, "state_b": state_b, "matrix_similarity_r": observed, "effect_size": observed, "lower_ci": lower_ci, "upper_ci": upper_ci, "classical_p": float("nan"), "shuffle_p": shuffle_p, "p_value": shuffle_p, "p_value_source": "vector_label_permutation", "null_model": "vector_label_permutation", "shuffle_seed": int((cache.get("config", {}) or {}).get("correlation_shuffle_seed", 12345)), "shuffle_n_requested": int(shuffle_n), "shuffle_n_success": int(shuffle_success), "inferential_unit": "dendrite_day", "correction_family": "matrix_similarity_by_state_compartment", "shuffle_null_mean": null_mean, "n_matrix_pairs": int(n_matrix_pairs), "n_spines": int(len(state_vectors[state_a]))})
     apply_bh_fdr_rows(results["matrix_similarity"], p_key="p_value")
     if output_dir is not None and generate_family_figures:
         with step_scope("figure generation: matrix_similarity"):

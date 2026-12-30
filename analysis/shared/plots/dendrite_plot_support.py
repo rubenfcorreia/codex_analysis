@@ -12413,6 +12413,7 @@ def build_spine_coactivity_table(
     shuffle_n: int,
     shared_shuffle_cache: Optional[Dict[str, Any]] = None,
     scope_keys: Optional[Sequence[str]] = None,
+    signal_key: str = "spine_specific",
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     experiments = cache.get("experiments", {})
     allowed_scopes = {str(value) for value in (scope_keys or [])}
@@ -12456,7 +12457,7 @@ def build_spine_coactivity_table(
                 if s_obs is None:
                     day_spine_traces[spine_id] = None
                     continue
-                spine_trace = s_obs.get("spine_specific")
+                spine_trace = s_obs.get(signal_key)
                 if spine_trace is None:
                     day_spine_traces[spine_id] = None
                     continue
@@ -12921,6 +12922,9 @@ def run_spine_coactivity_analysis(
     fit_spine_coactivity_mixed_model: bool = False,
     mixed_model_contrast_p_source: str = "classical",
     spine_coactivity_abs_threshold: float = DEFAULT_SPINE_COACTIVITY_ABS_THRESHOLD,
+    signal_key: str = "spine_specific",
+    signal_label: str = "spine_specific",
+    include_event_free: bool = True,
     scope_keys: Optional[Sequence[str]] = None,
     reused_table_rows: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> Dict[str, Any]:
@@ -12945,6 +12949,7 @@ def run_spine_coactivity_analysis(
             "shuffle_seed": int((cache.get("config", {}) or {}).get("correlation_shuffle_seed", 12345)),
             "correlation_inference": str((cache.get("config", {}) or {}).get("correlation_inference", "circular_shift")),
             "shared_shuffle_cache_present": bool(shared_shuffle_cache),
+            "signal_key": signal_key,
         },
         rebuild=rebuild_requested,
     )
@@ -12956,7 +12961,7 @@ def run_spine_coactivity_analysis(
             with step_scope("spine coactivity summary assembly"):
                 summary = summarize_spine_coactivity_table(table_rows, analysis_states)
     else:
-        built_rows, table_checks = build_spine_coactivity_table(cache, analysis_states, shuffle_n, shared_shuffle_cache=shared_shuffle_cache, scope_keys=scope_keys)
+        built_rows, table_checks = build_spine_coactivity_table(cache, analysis_states, shuffle_n, shared_shuffle_cache=shared_shuffle_cache, scope_keys=scope_keys, signal_key=signal_key)
         table_rows = [dict(row) for row in (reused_table_rows or [])] + list(built_rows)
         apply_bh_fdr_rows(table_rows, p_key="shuffle_p")
         with step_scope("spine coactivity summary assembly"):
@@ -12971,9 +12976,13 @@ def run_spine_coactivity_analysis(
                 "state_labels": list(analysis_states),
                 "shuffle_n": int(shuffle_n),
                 "shared_shuffle_cache_present": bool(shared_shuffle_cache),
+            "signal_key": signal_key,
             },
             summary=summary,
         )
+    for row in table_rows:
+        row["signal"] = signal_label
+        row["metric"] = f"spine_coactivity_{signal_label}"
     outputs: Dict[str, Any] = {
         "available": bool(MixedLM is not None),
         "enabled": bool(fit_spine_coactivity_mixed_model),
@@ -13016,6 +13025,19 @@ def run_spine_coactivity_analysis(
             outputs,
             analysis_states,
             shuffle_n,
+        )
+    if include_event_free and signal_key == "spine_specific":
+        outputs["event_free"] = run_spine_coactivity_analysis(
+            cache, shuffle_n, state_comparison_states, basal_apical_states,
+            shared_shuffle_cache=None,
+            fit_spine_coactivity_mixed_model=fit_spine_coactivity_mixed_model,
+            mixed_model_contrast_p_source=mixed_model_contrast_p_source,
+            spine_coactivity_abs_threshold=spine_coactivity_abs_threshold,
+            signal_key="spine_specific_parent_dendrite_event_free",
+            signal_label="spine_specific_event_free",
+            include_event_free=False,
+            scope_keys=scope_keys,
+            reused_table_rows=None,
         )
     if not fit_spine_coactivity_mixed_model:
         outputs["model"] = {}
@@ -13109,6 +13131,8 @@ def process_spine_coactivity_only(
             spine_coactivity_abs_threshold=spine_coactivity_abs_threshold,
         )
     results["spine_coactivity"] = {k: v for k, v in spine_coactivity_results.items() if k != "model"}
+    if isinstance(spine_coactivity_results.get("event_free"), dict):
+        results["spine_coactivity_event_free"] = {k: v for k, v in spine_coactivity_results["event_free"].items() if k != "model"}
     results["spine_coactivity_model"] = {
         "available": spine_coactivity_results.get("available", False),
         "enabled": spine_coactivity_results.get("enabled", False),
@@ -15163,6 +15187,8 @@ def process_cached_analysis(
             spine_coactivity_abs_threshold=spine_coactivity_abs_threshold,
         )
     results["spine_coactivity"] = {k: v for k, v in spine_coactivity_results.items() if k != "model"}
+    if isinstance(spine_coactivity_results.get("event_free"), dict):
+        results["spine_coactivity_event_free"] = {k: v for k, v in spine_coactivity_results["event_free"].items() if k != "model"}
     results["spine_coactivity_model"] = {
         "available": spine_coactivity_results.get("available", False),
         "enabled": spine_coactivity_results.get("enabled", False),
@@ -16055,6 +16081,25 @@ def write_analysis_report(
     direct_trial_type_summary = summarize_direct_trial_type_section(direct_trial_type)
     spine_coactivity = results.get("spine_coactivity", {})
     spine_coactivity = spine_coactivity if isinstance(spine_coactivity, dict) else {}
+    spine_coactivity_event_free = results.get("spine_coactivity_event_free")
+    if isinstance(spine_coactivity_event_free, dict):
+        event_free_files = {
+            "table_rows": "spine_coactivity_event_free_table.csv",
+            "pair_state_rows": "spine_coactivity_event_free_pair_state_rows.csv",
+            "state_summary_rows": "spine_coactivity_event_free_state_summary.csv",
+            "pair_summary_rows": "spine_coactivity_event_free_pair_summary.csv",
+            "animal_state_rows": "spine_coactivity_event_free_animal_state_summary.csv",
+            "state_agreement_rows": "spine_coactivity_event_free_state_agreement.csv",
+            "compartment_summary_rows": "spine_coactivity_event_free_compartment_summary.csv",
+        }
+        for key, output_name in event_free_files.items():
+            rows = spine_coactivity_event_free.get(key, [])
+            if not rows:
+                continue
+            fieldnames = sorted({field for row in rows for field in row.keys()})
+            csv_path = output_dir / output_name
+            write_csv_rows(csv_path, rows, fieldnames)
+            written_artifacts.append(report_relative_path(csv_path, output_dir))
     spine_coactivity_model = results.get("spine_coactivity_model", {})
     spine_coactivity_model = spine_coactivity_model if isinstance(spine_coactivity_model, dict) else {}
     spine_coactivity_summary = summarize_spine_coactivity_section(spine_coactivity, spine_coactivity_model)

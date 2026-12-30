@@ -40,8 +40,12 @@ configuration, processing stages, analysis families, caches, and outputs.
 | analysis/soma_bouton_pipeline/analysis_families.json | Soma/bouton analysis-family enablement, caching, result, plot, and scope settings. |
 | analysis/soma_bouton_pipeline/plot_config.json | Soma/bouton plot-only controls. |
 | analysis/soma_bouton_pipeline/experiments.json | Soma/bouton experiment membership. |
+| analysis/multi_dendrites_pipeline/pipeline_config.json | Multi-dendrites processing, cache, analysis, and plotting configuration. |
+| analysis/multi_dendrites_pipeline/analysis_families.json | Multi-dendrites analysis-family enablement and output settings. |
+| analysis/multi_dendrites_pipeline/experiments.json | Multi-dendrites experiment membership. |
 | analysis/sleep_state_across_days/sleep_state_across_days_config.json | Sleep-state experiment lists and output paths. |
 | analysis/pca_pipeline/pca_pipeline_config.json | PCA experiment discovery, windowing, filtering, and output settings. |
+| analysis/demo_pipeline/configs/*.json | Synthetic demo recipes for dendrite, soma/bouton, and topology validation. |
 
 Generated results are written below results/; source code is under analysis/;
 explanatory documentation is under docs/; validation code is under tests/.

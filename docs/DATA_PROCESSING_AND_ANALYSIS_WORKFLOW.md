@@ -150,7 +150,7 @@ consume the main staged caches.
   - [5.2 Processed / normalization](#processed)
   - [5.3 Initial ROI summaries](#initial-analysis)
   - [5.4 Classification](#classification)
-  - [5.5 for_analysis artifacts](#5-staged-cache-workflow)
+  - [5.5 for_analysis artifacts](#family-selection-and-for_analysisresults)
 - [6. Dendrite/spine pipeline](#6-dendritespine-pipeline)
 - [7. Soma/bouton pipeline](#7-somabouton-pipeline)
 - [8. Independent workflows](#8-independent-workflows)
@@ -540,7 +540,7 @@ The dendrite/spine results also include `spine_specific_event_free_mean`, a
 state-summary metric calculated from the spine-specific residual after masking
 frames in which the parent dendrite has a detected event. This is distinct
 from the ordinary `spine_specific_mean`; both can be present in state tables
-and family caches.
+and family caches. The active analysis paths also emit separate event-free metric outputs for transitions, correlations, matrix similarity, and spine coactivity; visual responsiveness remains based on spine_specific only.
 
 ## 7. Soma/bouton pipeline
 

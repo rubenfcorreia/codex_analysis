@@ -26,6 +26,7 @@ Visual-response note: the main pipeline now treats dendrite and spine visual-res
 - No high-pass filter is applied to the spine-specific signal before event detection or summary calculations.
 - The spine event and coactivity metrics use that residual when they need a spine-specific signal, while the raw trace is still retained for trace plots and other comparisons.
 - The event-free spine-specific metric masks the residual during parent-dendrite event frames and summarizes only the remaining frames. It is exported as `spine_specific_event_free_mean` alongside the ordinary `spine_specific_mean`.
+- Spine analyses are emitted separately for spine_specific and spine_specific_event_free where both signals are available. This includes state/activity summaries, transitions, correlations, matrix similarity, and coactivity. Spine visual responsiveness remains classified from spine_specific only. Event-free coactivity tables use separate spine_coactivity_event_free files.
 - When the same-day SpinesGUI conversion is missing for an experiment, the pipeline falls back to a same-day experiment from the same animal.
 - Movie experiments keep their trial-type masks, and the state-comparison list is derived from `state_mode` plus the explicit `movie_trial_types` selection.
 - When a `sleep_state.pickle` bundle is present the sleep-scoring labels are added too, so quiet periods can be split into `quiet_awake`, `nrem`, and `rem`.
@@ -127,11 +128,17 @@ Visual-response note: the main pipeline now treats dendrite and spine visual-res
 - `mixed_model_selected_state_summary_mean_spine_activity_per_dendrite.csv`
 - `mixed_model_contrasts_selected_state.csv`
 - `spine_coactivity_table.csv`
+- spine_coactivity_event_free_table.csv
 - `spine_coactivity_state_summary.csv`
+- spine_coactivity_event_free_state_summary.csv
 - `spine_coactivity_pair_summary.csv`
+- spine_coactivity_event_free_pair_summary.csv
 - `spine_coactivity_animal_state_summary.csv`
+- spine_coactivity_event_free_animal_state_summary.csv
 - `spine_coactivity_state_agreement.csv`
+- spine_coactivity_event_free_state_agreement.csv
 - `spine_coactivity_compartment_summary.csv`
+- spine_coactivity_event_free_compartment_summary.csv
 - `spine_coactivity_model_summary_coactivity_r.csv`
 - `spine_coactivity_model_contrasts.csv`
 
