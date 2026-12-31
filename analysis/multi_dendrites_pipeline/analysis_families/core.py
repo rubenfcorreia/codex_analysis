@@ -79,6 +79,7 @@ from analysis.shared.plots.dendrite_plot_support import (
     visual_response_dendrite_ids,
 )
 from analysis.shared.analysis_families.dendrite_transitions import run_transition_analysis
+from analysis.shared.roi_split import build_roi_split_results
 from .preferred_state_concordance import run_preferred_state_concordance_analysis
 
 STATE_METRIC_NAMES: Tuple[str, ...] = (
@@ -514,6 +515,37 @@ def run_direct_trial_type_family(
         with step_scope("figure generation: direct_trial_type_comparison"):
             render_analysis_family_figures(output_dir, results, cache, "direct_trial_type_comparison", figure_root=figure_root)
 
+def _build_mixed_model_roi_split_results(cache, mixed_model_results, state_comparison_states, shuffle_n):
+    bundles = []
+    table_rows = list(mixed_model_results.get("table_rows", []))
+    sleep_expids = cache.get("config", {}).get("sleep_expids")
+    states = list(state_comparison_states or mixed_model_results.get("selection", {}).get("state_comparison_states", []) or [])
+    split_specs = (("activity_split", "activity", "binary"), ("frequency_split", "frequency", "binary"), ("activity_frequency_split", "activity_frequency", "quadrant"))
+    for compartment in ("basal", "apical"):
+        compartment_rows = [row for row in table_rows if str(row.get("compartment") or "") == compartment]
+        for roi_type, subject_key, response_columns in (("dendrite", "global_dendrite_id", ("mean_dendrite_activity", "dendrite_event_frequency_per_min")), ("spine", "global_dendrite_id", ("mean_spine_activity_per_dendrite", "spine_event_frequency_per_min"))):
+            for branch_name, split_name, split_mode in split_specs:
+                score_column = response_columns[1] if branch_name == "frequency_split" else response_columns[0]
+                secondary = response_columns[1] if branch_name == "activity_frequency_split" else None
+                for basis_name in ("all", "nrem", "rem"):
+                    bundle = build_roi_split_results(compartment_rows, roi_type=roi_type, split_name=split_name, branch_name=branch_name, basis_name=basis_name, score_column=score_column, secondary_score_column=secondary, response_columns=response_columns, subject_key=subject_key, compartment=compartment, selected_states=states, state_order=states, shuffle_n=shuffle_n, split_mode=split_mode, sleep_expids=sleep_expids)
+                    if bundle.get("counts", {}).get("n_membership_rows", 0):
+                        bundles.append(bundle)
+    subject_rows = []
+    seen = set()
+    for bundle in bundles:
+        for row in bundle.get("subject_state_rows", []):
+            key = tuple(str(row.get(field) or "") for field in ("branch_name", "basis_name", "roi_type", "compartment", "subject_id", "state"))
+            if key not in seen:
+                seen.add(key); subject_rows.append(dict(row))
+    result = {"branches": {}, "bundles": bundles, "subject_state_rows": subject_rows, "membership_rows": [row for b in bundles for row in b.get("membership_rows", [])], "comparison_rows": [row for b in bundles for row in b.get("comparison_rows", [])], "summary_rows": [row for b in bundles for row in b.get("summary_rows", [])]}
+    result["counts"] = {key: len(result[key]) for key in ("subject_state_rows", "membership_rows", "comparison_rows", "summary_rows")}
+    result["counts"].update({"bundles": len(bundles), "branches": len({str(b.get("branch_name") or "") for b in bundles}), "basis_leaves": len({(str(b.get("branch_name") or ""), str(b.get("basis_name") or "")) for b in bundles})})
+    for bundle in bundles:
+        result["branches"].setdefault(str(bundle.get("branch_name") or "split"), {})[str(bundle.get("basis_name") or "all")] = bundle
+    return result
+
+
 def run_mixed_model_family_block(
     cache: Dict[str, Any],
     results: Dict[str, Any],
@@ -538,6 +570,7 @@ def run_mixed_model_family_block(
         )
     results["mixed_model"] = mixed_model_results.get("all_state", {})
     results["mixed_model_selected_state"] = mixed_model_results.get("selected_state", {})
+    results["roi_split"] = _build_mixed_model_roi_split_results(cache, mixed_model_results, state_comparison_states, shuffle_n)
 
     for key in (
         "mixed_model_visual_response_responsive",

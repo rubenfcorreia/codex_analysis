@@ -14,6 +14,7 @@ from analysis.shared.plots.dendrite_plot_support import (
     ALL_REQUESTED_STATES,
     as_float,
     build_state_masked_event_info,
+    ensure_dir,
     observation_compartment,
     step_message,
     values_from_observation,

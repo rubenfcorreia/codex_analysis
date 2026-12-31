@@ -16099,7 +16099,7 @@ def write_analysis_report(
             fieldnames = sorted({field for row in rows for field in row.keys()})
             csv_path = output_dir / output_name
             write_csv_rows(csv_path, rows, fieldnames)
-            written_artifacts.append(report_relative_path(csv_path, output_dir))
+            report_artifacts.append(report_relative_path(csv_path, output_dir))
     spine_coactivity_model = results.get("spine_coactivity_model", {})
     spine_coactivity_model = spine_coactivity_model if isinstance(spine_coactivity_model, dict) else {}
     spine_coactivity_summary = summarize_spine_coactivity_section(spine_coactivity, spine_coactivity_model)
